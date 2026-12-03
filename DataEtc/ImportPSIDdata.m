@@ -1,8 +1,55 @@
-function output1 = ImportPSIDdata(jobname)
+function output1 = ImportPSIDdata(jobname,options)
 % Import the PSID data (and some of metadata) into matlab
 %
 % So, for example, I downloaded some PSID data and the data was called
-% J226269.txt. To import it to matlab I then run ImportPSIDdata('J226269')
+% J226269.txt. To import it to matlab I then run
+%    options.datatype='rawdata';
+%    PSIDexplore=ImportPSIDdata('J226269',options)
+%
+% options.datatype is REQUIRED, and must be exactly one of:
+%   'rawdata':   the PSID data as downloaded.
+%   'randomize': a randomized copy that keeps the 'shape' of the data, but in which no
+%                individual-level record is real. Intended for building and debugging
+%                data-analysis code without seeing the PSID data (e.g. when working
+%                with an AI/LLM, which the PSID Conditions of Use prohibit from using
+%                PSID data). Once the code runs, do a single run with 'rawdata' that
+%                outputs only aggregate results.
+% There is no default; ImportPSIDdata errors if options.datatype is not set.
+%
+% What 'randomize' does (variable types are from the codebook, see below):
+%   'id' variables (interview/family/ID numbers, person numbers, sequence numbers, relation to
+%      head/reference person, release numbers) are kept as they are, so the panel structure (who is in
+%      which family, which person-years exist) is the real one.
+%   Special codes (value-labelled codes, e.g. 0=Inap., 9999998/9999999=DK/NA, top-codes)
+%      are kept in their original positions.
+%   All other values are permuted across persons, separately for each variable (so
+%      cross-variable correlations and within-person persistence are destroyed).
+%   'continuous' variables are additionally jittered: each value is replaced by a
+%      uniform draw between its neighbouring order statistics (window of
+%      options.noisewindow*N observations either side), so exact real values (e.g. rare
+%      top incomes) do not appear. The jittered values stay within the real support.
+%   Extra 'injected' persons are appended so that every value-labelled code of every
+%      variable appears at least once (including codes that do not occur in the real
+%      data). They copy the id variables of a random real person, but get a new (unique)
+%      person number. They are flagged by output1.isInjected.
+%   Results of 'randomize' are meaningless numbers; they only show that the code runs.
+%
+% Optional:
+%   options.seed=1:          seed for the randomization (same seed gives the same data).
+%   options.noisewindow=0.01: jitter window as a fraction of the number of valid
+%                            observations of each variable (0 means just permute).
+%   options.idvariables={}:  names of further variables to treat as 'id' (kept fixed).
+%
+% Output fields besides the variables themselves:
+%   output1.datatype:   'rawdata' or 'randomize' (put this in the filenames of anything
+%                       produced from the data, so randomized results cannot be
+%                       mistaken for real ones)
+%   output1.isInjected: 1-by-N logical, true for the injected persons ('rawdata': all false)
+%   output1.(name).codebook: label, year, type ('id'|'categorical'|'continuous'), width,
+%                       codes (value-labelled values and labels), ranges (labelled
+%                       value ranges), specialcodes (values kept in place by 'randomize')
+%   The codebook is public PSID documentation (built from the .xml and the value labels in
+%   the _formats.sps), it contains no respondent data.
 %
 % To use this you must download your PSID data with 'xml' cookbook
 % and with the data for SPSS.
@@ -19,8 +66,26 @@ function output1 = ImportPSIDdata(jobname)
 
 output1=struct();
 
+%% options.datatype must be set, to exactly 'randomize' or 'rawdata' (no default, no partial matches)
+if nargin<2 || ~isstruct(options) || ~isfield(options,'datatype') || ~(ischar(options.datatype) || (isstring(options.datatype) && isscalar(options.datatype))) || ~any(strcmp(options.datatype,{'randomize','rawdata'}))
+    error("ImportPSIDdata: you must set options.datatype to either 'randomize' or 'rawdata' (there is no default)")
+end
+options.datatype=char(options.datatype);
+if ~isfield(options,'seed')
+    options.seed=1;
+end
+if ~isfield(options,'noisewindow')
+    options.noisewindow=0.01;
+end
+if ~isfield(options,'idvariables')
+    options.idvariables={};
+end
+if options.noisewindow<0 || options.noisewindow>=1
+    error('ImportPSIDdata: options.noisewindow must be in [0,1)')
+end
+
 %%
-disp(['Starting import of PSID data for jobname ', jobname])
+disp(['Starting import of PSID data for jobname ', jobname, ' (options.datatype=''',options.datatype,''')'])
 
 % jobname='J226274'
 
@@ -202,39 +267,18 @@ end
 %% Now we do the actual importing of the data
 disp(['Import of PSID data for jobname ', jobname, ' currently at step 3 of 4'])
 
-jj=0;
-PSIDdataset=cell(nPSIDvariables,1);
+% Memory: the whole file is read into one char matrix (one row per person, 2 bytes per character), and each variable's
+% 'value' is cut from its columns. (Previously each line was split into a variables-by-persons cell of strings, which was
+% then copied into PSIDexplore, and a numeric copy of everything was built and never used; for large extracts those
+% copies cost tens of GB.) The strings in 'value' are the same as before: the characters of each fixed-width field.
 PSIDcumfixedlengths=cumsum(PSIDfixedlengths(:,1));
-fid = fopen(filename_txt,'r');
-tline = fgetl(fid);
-while ischar(tline)
-    jj=jj+1;
-    PSIDdataset{1,jj}=tline(1:PSIDcumfixedlengths(1));
-    for ii=2:nPSIDvariables
-        PSIDdataset{ii,jj}=tline(PSIDcumfixedlengths(ii-1)+1:PSIDcumfixedlengths(ii));
-    end
-    %read a line of data from file
-    tline = fgetl(fid);
+PSIDstartcols=[1;PSIDcumfixedlengths(1:end-1)+1];
+PSIDtext=splitlines(fileread(filename_txt));
+if isempty(PSIDtext{end}) % the newline at the end of the file
+    PSIDtext(end)=[];
 end
-fclose(fid);
-
-nPSIDhouseholds=jj;
-
-PSIDdataset2=nan(nPSIDvariables,nPSIDhouseholds);
-fid = fopen(filename_txt,'r');
-tline = fgetl(fid);
-for jj=1:nPSIDhouseholds
-    PSIDdataset2(1,jj)=str2double(tline(1:PSIDcumfixedlengths(1)));
-    for ii=2:nPSIDvariables
-        PSIDdataset2(ii,jj)=str2double(tline(PSIDcumfixedlengths(ii-1)+1:PSIDcumfixedlengths(ii)));
-    end
-    %read a line of data from file
-    tline = fgetl(fid);
-    if ~ischar(tline)
-        break
-    end
-end
-fclose(fid);
+nPSIDhouseholds=numel(PSIDtext);
+PSIDtext=char(PSIDtext);
 
 %% Create structure that contain everything: metadata and the data itself
 disp(['Import of PSID data for jobname ', jobname, ' currently at step 4 of 4'])
@@ -243,9 +287,7 @@ PSIDexplore = struct;
 % Following loops are poorly constructed, but does the job. Could be sped up.
 for ii=1:nPSIDvariables
     name=PSIDsummary.name{ii};
-    for jj=1:nPSIDhouseholds
-        PSIDexplore.(name{:}).value(jj)=PSIDdataset(ii,jj);
-    end
+    PSIDexplore.(name{:}).value=num2cell(PSIDtext(:,PSIDstartcols(ii):PSIDcumfixedlengths(ii)),2)'; % 1-by-nPSIDhouseholds cell of strings
     %PSIDexplore.var(ii).name=name;
     for kk=2:length(strnamevec)
         strname=strnamevec{kk};
@@ -255,6 +297,7 @@ for ii=1:nPSIDvariables
 end
 % Given that PSIDexplore is largely just a combination of PSIDsummary of PSIDdata I should really
 % take advantage of this to speed up these loops.
+clear PSIDtext
 
 %% Currently 'value' contains the data. But it is all cells of strings while much of the actual data is numerical.
 % I therefore have decided to also create 'value2' which converts it all
@@ -295,10 +338,165 @@ for ii=1:nPSIDvariables
     end
 end
 
+%% Codebook (public PSID documentation: built from the .xml label/year, the .sps widths, and the _formats.sps value labels)
+disp(['Import of PSID data for jobname ', jobname, ' building the codebook'])
+% Variables whose label matches idpattern are 'id' variables (kept fixed by 'randomize')
+% (labels vary across waves, e.g. '1968 INTERVIEW NUMBER', '1970 INT #', '1969 INT NUMBER', '71 ID NO.', '1977 ID', '1990 INTERVEW NUMBER', 'FAMILY NUMBER', 'PERSON NUMBER 68')
+idpattern='(^|\W)(INT|INTERVIEW|INTERVEW)\W*(NUMBER|#|NO(\W|$))|(^|\W)ID(\W|$)|FAMILY NUMBER|PERSON NUMBER|SEQUENCE NUMBER|RELATION(SHIP)? TO (HEAD|REF)|RELEASE NUMBER';
+% Value labels matching missingpattern are special codes of categorical variables (for continuous variables every value-labelled code is a special code)
+missingpattern='(^|\W)INAP|(^|\W)DK(\W|$)|(^|\W)NA(\W|$)|REFUS|DON''T KNOW|DO NOT KNOW|WILD CODE|MISSING';
+ntype=zeros(1,3); % counts of id, categorical, continuous
+for ii=1:nPSIDvariables
+    name=PSIDsummary.name{ii};
+    name=name{:};
+    codevalues=zeros(0,1);
+    codelabels=cell(0,1);
+    ranges=zeros(0,2);
+    rangelabels=cell(0,1);
+    if isfield(PSIDdata.(name),'list_code')
+        PSIDexplore.(name).list_code=PSIDdata.(name).list_code;
+        for cc=1:length(PSIDdata.(name).list_code)
+            tline=PSIDdata.(name).list_code{cc};
+            % A labelled range, e.g.  1 - 9308 "Actual number"
+            tok=regexp(tline,'^\s*(-?\d+\.?\d*)\s*-\s*(-?\d+\.?\d*)\s+(.*)$','tokens','once');
+            if ~isempty(tok)
+                ranges(end+1,:)=[str2double(tok{1}),str2double(tok{2})];
+                rangelabels{end+1,1}=strtrim(regexprep(strtrim(tok{3}),'^[''"]|[''"]$',''));
+            else
+                % A labelled value, e.g.  0 "Inap.: ..."
+                tok=regexp(tline,'^\s*(-?\d+\.?\d*)\s+(.*)$','tokens','once');
+                if ~isempty(tok)
+                    codevalues(end+1,1)=str2double(tok{1});
+                    codelabels{end+1,1}=strtrim(regexprep(strtrim(tok{2}),'^[''"]|[''"]$',''));
+                end
+            end
+        end
+    end
+
+    label=upper(char(PSIDexplore.(name).label));
+    x=PSIDexplore.(name).value2;
+    if any(strcmp(name,options.idvariables)) || ~isempty(regexp(label,idpattern,'once'))
+        vartype='id';
+        specialcodes=zeros(0,1);
+        ntype(1)=ntype(1)+1;
+    elseif all(isnan(x) | ismember(x,codevalues))
+        % every observed value is value-labelled
+        vartype='categorical';
+        ismissingcode=false(length(codevalues),1);
+        for cc=1:length(codevalues)
+            ismissingcode(cc)=~isempty(regexp(upper(codelabels{cc}),missingpattern,'once'));
+        end
+        specialcodes=codevalues(ismissingcode);
+        ntype(2)=ntype(2)+1;
+    else
+        vartype='continuous';
+        specialcodes=codevalues;
+        ntype(3)=ntype(3)+1;
+    end
+
+    PSIDexplore.(name).codebook=struct('label',char(PSIDexplore.(name).label),'year',char(PSIDexplore.(name).year),'type',vartype,'width',PSIDfixedlengths(ii), ...
+        'codes',struct('value',num2cell(codevalues),'label',codelabels),'ranges',ranges,'rangelabels',{rangelabels},'specialcodes',specialcodes);
+end
+fprintf('ImportPSIDdata: codebook classifies %i variables as id, %i as categorical, %i as continuous \n',ntype(1),ntype(2),ntype(3))
+idnames={};
+for ii=1:nPSIDvariables
+    name=PSIDsummary.name{ii};
+    if strcmp(PSIDexplore.(name{:}).codebook.type,'id')
+        idnames{end+1}=name{:};
+    end
+end
+fprintf('ImportPSIDdata: id variables (kept fixed by randomize): %s \n',strjoin(idnames,', '))
+
+%% Randomize
+PSIDexplore.datatype=options.datatype;
+PSIDexplore.isInjected=false(1,nPSIDhouseholds);
+if strcmp(options.datatype,'randomize')
+    disp(['Import of PSID data for jobname ', jobname, ' randomizing the data'])
+    randstream=RandStream('mt19937ar','Seed',options.seed); % own stream, does not touch the global rng
+
+    % Number of injected persons: enough that every value-labelled code of every non-id variable appears once
+    nInject=0;
+    for ii=1:nPSIDvariables
+        name=PSIDsummary.name{ii};
+        if ~strcmp(PSIDexplore.(name{:}).codebook.type,'id')
+            nInject=max(nInject,length(PSIDexplore.(name{:}).codebook.codes));
+        end
+    end
+    donors=randi(randstream,nPSIDhouseholds,1,nInject); % injected persons copy the id variables of these real persons
+
+    for ii=1:nPSIDvariables
+        name=PSIDsummary.name{ii};
+        name=name{:};
+        cb=PSIDexplore.(name).codebook;
+        x=PSIDexplore.(name).value2;
+        xstr=PSIDexplore.(name).value;
+
+        if strcmp(cb.type,'id')
+            xinj=x(donors);
+            xstrinj=xstr(donors);
+            if ~isempty(regexp(upper(cb.label),'PERSON NUMBER','once'))
+                % new person numbers, larger than any real one, so that (interview number, person number) is unique
+                xinj=max(x)+(1:nInject);
+                for rr=1:nInject
+                    xstrinj{rr}=sprintf('%*d',cb.width,xinj(rr));
+                end
+            end
+        else
+            % Permute the valid (non-special, non-NaN) values across persons; special codes stay in place
+            validpos=find(~isnan(x) & ~ismember(x,cb.specialcodes));
+            nvalid=length(validpos);
+            x(validpos)=x(validpos(randperm(randstream,nvalid)));
+            if strcmp(cb.type,'continuous') && options.noisewindow>0 && nvalid>1
+                % Jitter: replace each value by a uniform draw between its neighbouring order statistics
+                [xsorted,sortind]=sort(x(validpos));
+                hh=max(1,round(options.noisewindow*nvalid));
+                xlow=xsorted(max((1:nvalid)-hh,1));
+                xhigh=xsorted(min((1:nvalid)+hh,nvalid));
+                xnew=xlow+rand(randstream,1,nvalid).*(xhigh-xlow);
+                if all(xsorted==round(xsorted))
+                    xnew=round(xnew);
+                end
+                % never turn a valid value into a special code
+                xnew(ismember(xnew,cb.specialcodes))=xsorted(ismember(xnew,cb.specialcodes));
+                x(validpos(sortind))=xnew;
+            end
+            for jj=validpos
+                if x(jj)==round(x(jj))
+                    xstr{jj}=sprintf('%*d',cb.width,x(jj));
+                else
+                    xstr{jj}=sprintf('%*s',cb.width,num2str(x(jj),cb.width));
+                end
+            end
+            % Injected persons: the value-labelled codes, then randomized values from the real persons
+            ncodes=length(cb.codes);
+            xinj=zeros(1,nInject);
+            xstrinj=cell(1,nInject);
+            fillfrom=randi(randstream,nPSIDhouseholds,1,nInject);
+            for rr=1:nInject
+                if rr<=ncodes
+                    xinj(rr)=cb.codes(rr).value;
+                    if xinj(rr)==round(xinj(rr))
+                        xstrinj{rr}=sprintf('%*d',cb.width,xinj(rr));
+                    else
+                        xstrinj{rr}=sprintf('%*s',cb.width,num2str(xinj(rr),cb.width));
+                    end
+                else
+                    xinj(rr)=x(fillfrom(rr));
+                    xstrinj{rr}=xstr{fillfrom(rr)};
+                end
+            end
+        end
+        PSIDexplore.(name).value2=[x,xinj];
+        PSIDexplore.(name).value=[xstr,xstrinj];
+    end
+    PSIDexplore.isInjected=[false(1,nPSIDhouseholds),true(1,nInject)];
+    fprintf('ImportPSIDdata: randomized data (seed %i), %i injected persons appended (flagged by isInjected) \n',options.seed,nInject)
+end
+
 %%
 output1=PSIDexplore;
 
-disp('Finished import of PSID data')
+disp(['Finished import of PSID data (options.datatype=''',options.datatype,''')'])
 
 
 
