@@ -61,6 +61,7 @@ if ~exist('heteroagentoptions','var')
     % heteroagentoptions.outputGEform=0;
     heteroagentoptions.outputGEstruct=1; % output GE conditions as a structure (=2 will output as a vector)
     heteroagentoptions.outputgather=1; % output GE conditions on CPU [some optimization routines only work on CPU, some can handle GPU]
+    heteroagentoptions.GE_by_age={}; % names of general eqm eqns that depend on age (each gives N_j conditions, paired with an N_j-by-1 price) [input is a cell of names; it gets reformatted internally to be a vector of 1s and 0s]
 else
     if ~isfield(heteroagentoptions,'fminalgo')
         heteroagentoptions.fminalgo=1; % use fminsearch
@@ -131,6 +132,9 @@ else
     end
     if ~isfield(heteroagentoptions,'outputgather')
         heteroagentoptions.outputgather=1; % output GE conditions on CPU [some optimization routines only work on CPU, some can handle GPU]
+    end
+    if ~isfield(heteroagentoptions,'GE_by_age')
+        heteroagentoptions.GE_by_age={}; % names of general eqm eqns that depend on age (each gives N_j conditions, paired with an N_j-by-1 price) [input is a cell of names; it gets reformatted internally to be a vector of 1s and 0s]
     end
 end
 
@@ -214,6 +218,71 @@ if ~isfield(simoptions,'n_e')
 end
 if ~isfield(simoptions,'n_semiz')
     simoptions.n_semiz=0;
+end
+
+%% General eqm eqns that depend on age (heteroagentoptions.GE_by_age), and general eqm prices that depend on age (N_j-by-1)
+% Reformat heteroagentoptions.GE_by_age from cell of names into vector of 1s and 0s
+temp=heteroagentoptions.GE_by_age;
+heteroagentoptions.GE_by_age=zeros(1,nGeneralEqmEqns);
+for gg2=1:length(temp)
+    if ~any(strcmp(GEeqnNames,temp{gg2}))
+        error('heteroagentoptions.GE_by_age contains %s, which is not one of the GeneralEqmEqns',temp{gg2})
+    end
+    heteroagentoptions.GE_by_age(strcmp(GEeqnNames,temp{gg2}))=1;
+end
+% Each general eqm price is a scalar, or N_j-by-1 (depends on age). They are stacked into one vector of prices, and
+% GEpriceindexes holds the [start,end] of each price in it (GEpriceindexesB=[0;cumsum(widths)] is the form the parameter
+% constraint transforms use). When all prices are scalars these are just [1:n,1:n] and 0:1:n.
+GEpricewidths=zeros(nGEprices,1);
+for pp=1:nGEprices
+    GEpricewidths(pp)=numel(Parameters.(GEPriceParamNames{pp}));
+    if GEpricewidths(pp)~=1 && GEpricewidths(pp)~=N_j
+        error('The general eqm price %s has %i elements, but a general eqm price must be a scalar, or N_j-by-1 (depends on age)',GEPriceParamNames{pp},GEpricewidths(pp))
+    end
+end
+heteroagentoptions.GEpriceindexes=[cumsum(GEpricewidths)-GEpricewidths+1,cumsum(GEpricewidths)];
+heteroagentoptions.GEpriceindexesB=[0;cumsum(GEpricewidths)];
+heteroagentoptions.useGEbyage=(any(heteroagentoptions.GE_by_age==1) || any(GEpricewidths>1)); % internal: use the _GEbyage versions of the subfn and of the shooting/Anderson subcodes
+if heteroagentoptions.useGEbyage==1
+    % An eqn that depends on age gives N_j conditions, each gets the weight of the eqn
+    heteroagentoptions.multiGEweights=repelem(heteroagentoptions.multiGEweights,1+(N_j-1)*heteroagentoptions.GE_by_age);
+    if vfoptions.parallel~=2
+        error('General eqm eqns or prices that depend on age (heteroagentoptions.GE_by_age, or a general eqm price that is N_j-by-1) are only implemented on the GPU (vfoptions.parallel=2)')
+    end
+    if N_p~=0
+        error('Cannot use n_p and p_grid with general eqm eqns or prices that depend on age (heteroagentoptions.GE_by_age, or a general eqm price that is N_j-by-1)')
+    end
+    % Shooting (and Anderson acceleration of shooting) updates each price from the eqn it is paired with in howtoupdate,
+    % so an eqn that depends on age must be paired with a price that depends on age, and an eqn that does not with a scalar price
+    if heteroagentoptions.fminalgo==5 || heteroagentoptions.fminalgo==9
+        if heteroagentoptions.fminalgo==5
+            temphowtoupdate=heteroagentoptions.fminalgo5.howtoupdate;
+        else
+            temphowtoupdate=heteroagentoptions.fminalgo9.howtoupdate;
+        end
+        for gg2=1:size(temphowtoupdate,1)
+            gg=find(strcmp(GEeqnNames,temphowtoupdate{gg2,1}));
+            pp=find(strcmp(GEPriceParamNames,temphowtoupdate{gg2,2}));
+            if isempty(gg)
+                error('howtoupdate row %i: %s is not one of the GeneralEqmEqns',gg2,temphowtoupdate{gg2,1})
+            end
+            if isempty(pp)
+                error('howtoupdate row %i: %s is not one of the GEPriceParamNames',gg2,temphowtoupdate{gg2,2})
+            end
+            if heteroagentoptions.GE_by_age(gg)==1 && GEpricewidths(pp)~=N_j
+                error('howtoupdate pairs the general eqm eqn %s, which depends on age (heteroagentoptions.GE_by_age), with the price %s, which is not N_j-by-1',GEeqnNames{gg},GEPriceParamNames{pp})
+            end
+            if heteroagentoptions.GE_by_age(gg)==0 && GEpricewidths(pp)~=1
+                error('howtoupdate pairs the general eqm eqn %s, which does not depend on age, with the price %s, which is N_j-by-1 (put %s in heteroagentoptions.GE_by_age)',GEeqnNames{gg},GEPriceParamNames{pp},GEeqnNames{gg})
+            end
+        end
+    end
+end
+% Which subfn evaluates the general eqm conditions
+if heteroagentoptions.useGEbyage==0
+    GEsubfn=@HeteroAgentStationaryEqm_Case1_FHorz_subfn;
+else
+    GEsubfn=@HeteroAgentStationaryEqm_Case1_FHorz_GEbyage_subfn;
 end
 
 %%
@@ -390,20 +459,20 @@ end
 
 %% Set up GEparamsvec0 and parameter constraints
 nGEParams=length(GEPriceParamNames);
-GEparamsvec0=zeros(nGEParams,1); % column vector
+GEparamsvec0=zeros(heteroagentoptions.GEpriceindexesB(end),1); % column vector (a price that depends on age takes N_j elements)
 for pp=1:nGEParams
-    GEparamsvec0(pp)=Parameters.(GEPriceParamNames{pp});
+    GEparamsvec0(heteroagentoptions.GEpriceindexes(pp,1):heteroagentoptions.GEpriceindexes(pp,2))=reshape(gather(Parameters.(GEPriceParamNames{pp})),[],1);
 end
 
 % If the parameter is constrained in some way then we need to transform it
-[GEparamsvec0,heteroagentoptions]=ParameterConstraints_TransformParamsToUnconstrained(GEparamsvec0,0:1:nGEParams,GEPriceParamNames,heteroagentoptions,1);
+[GEparamsvec0,heteroagentoptions]=ParameterConstraints_TransformParamsToUnconstrained(GEparamsvec0,heteroagentoptions.GEpriceindexesB,GEPriceParamNames,heteroagentoptions,1);
 % Also converts the constraints info in estimoptions to be a vector rather than by name.
 
 
 % If you are saving the price history, preallocate for this
 if heteroagentoptions.pricehistory==1
     GEpricepath=zeros(length(GEparamsvec0),heteroagentoptions.maxiter);
-    GEcondnpath=zeros(length(fieldnames(GeneralEqmEqns)),heteroagentoptions.maxiter);
+    GEcondnpath=zeros(length(heteroagentoptions.multiGEweights),heteroagentoptions.maxiter); % one row per condition (N_j for an eqn that depends on age)
     itercount=0;
     save pricehistory.mat GEpricepath GEcondnpath itercount
 end
@@ -415,13 +484,13 @@ if heteroagentoptions.maxiter>0 % Can use heteroagentoptions.maxiter=0 to just e
 
     %% Otherwise, use fminsearch to find the general equilibrium
     if heteroagentoptions.fminalgo~=3 && heteroagentoptions.fminalgo~=8
-        GeneralEqmConditionsFnOpt=@(p) HeteroAgentStationaryEqm_Case1_FHorz_subfn(p, jequaloneDist,AgeWeightParamNames, n_d, n_a, n_z, N_j, pi_z_J, d_grid, a_grid, z_gridvals_J, ReturnFn, FnsToEvaluate, FnsToEvaluateCell, GeneralEqmEqnsCell, Parameters, DiscountFactorParamNames, ReturnFnParamNames, FnsToEvaluateParamNames, GeneralEqmEqnParamNames, GEPriceParamNames, GEeqnNames, AggVarNames, nGEprices, heteroagentoptions, simoptions, vfoptions);
+        GeneralEqmConditionsFnOpt=@(p) GEsubfn(p, jequaloneDist,AgeWeightParamNames, n_d, n_a, n_z, N_j, pi_z_J, d_grid, a_grid, z_gridvals_J, ReturnFn, FnsToEvaluate, FnsToEvaluateCell, GeneralEqmEqnsCell, Parameters, DiscountFactorParamNames, ReturnFnParamNames, FnsToEvaluateParamNames, GeneralEqmEqnParamNames, GEPriceParamNames, GEeqnNames, AggVarNames, nGEprices, heteroagentoptions, simoptions, vfoptions);
     elseif heteroagentoptions.fminalgo==3
         heteroagentoptions.outputGEform=1; % vector
-        GeneralEqmConditionsFnOpt=@(p) HeteroAgentStationaryEqm_Case1_FHorz_subfn(p, jequaloneDist,AgeWeightParamNames, n_d, n_a, n_z, N_j, pi_z_J, d_grid, a_grid, z_gridvals_J, ReturnFn, FnsToEvaluate, FnsToEvaluateCell, GeneralEqmEqnsCell, Parameters, DiscountFactorParamNames, ReturnFnParamNames, FnsToEvaluateParamNames, GeneralEqmEqnParamNames, GEPriceParamNames, GEeqnNames, AggVarNames, nGEprices, heteroagentoptions, simoptions, vfoptions);
+        GeneralEqmConditionsFnOpt=@(p) GEsubfn(p, jequaloneDist,AgeWeightParamNames, n_d, n_a, n_z, N_j, pi_z_J, d_grid, a_grid, z_gridvals_J, ReturnFn, FnsToEvaluate, FnsToEvaluateCell, GeneralEqmEqnsCell, Parameters, DiscountFactorParamNames, ReturnFnParamNames, FnsToEvaluateParamNames, GeneralEqmEqnParamNames, GEPriceParamNames, GEeqnNames, AggVarNames, nGEprices, heteroagentoptions, simoptions, vfoptions);
     elseif heteroagentoptions.fminalgo==8
         heteroagentoptions.outputGEform=3; % vector of lsqnonlin() residuals: GE conditions weighted by sqrt(multiGEweights), with the constraint penalty appended
-        GeneralEqmConditionsFnOpt=@(p) HeteroAgentStationaryEqm_Case1_FHorz_subfn(p, jequaloneDist,AgeWeightParamNames, n_d, n_a, n_z, N_j, pi_z_J, d_grid, a_grid, z_gridvals_J, ReturnFn, FnsToEvaluate, FnsToEvaluateCell, GeneralEqmEqnsCell, Parameters, DiscountFactorParamNames, ReturnFnParamNames, FnsToEvaluateParamNames, GeneralEqmEqnParamNames, GEPriceParamNames, GEeqnNames, AggVarNames, nGEprices, heteroagentoptions, simoptions, vfoptions);
+        GeneralEqmConditionsFnOpt=@(p) GEsubfn(p, jequaloneDist,AgeWeightParamNames, n_d, n_a, n_z, N_j, pi_z_J, d_grid, a_grid, z_gridvals_J, ReturnFn, FnsToEvaluate, FnsToEvaluateCell, GeneralEqmEqnsCell, Parameters, DiscountFactorParamNames, ReturnFnParamNames, FnsToEvaluateParamNames, GeneralEqmEqnParamNames, GEPriceParamNames, GEeqnNames, AggVarNames, nGEprices, heteroagentoptions, simoptions, vfoptions);
     end
 
 
@@ -480,7 +549,11 @@ if heteroagentoptions.maxiter>0 % Can use heteroagentoptions.maxiter=0 to just e
     	% This is a minor edit of cmaes, because I want to use 'GeneralEqmConditionsFnOpt' as a function_handle, but the original cmaes code only allows for 'GeneralEqmConditionsFnOpt' as a string
         [p_eqm_vec,GeneralEqmConditions,counteval,stopflag,out,bestever] = cmaes_vfitoolkit(GeneralEqmConditionsFnOpt,GEparamsvec0,heteroagentoptions.insigma,heteroagentoptions.inopts); % ,varargin);
     elseif heteroagentoptions.fminalgo==5
-        [p_eqm_vec,GeneralEqmConditions]=StationaryGeneralEqm_subcode_fminalgo5(GeneralEqmConditionsFnOpt,GEparamsvec0,Parameters,GeneralEqmEqns,GEPriceParamNames,nGEParams,heteroagentoptions);
+        if heteroagentoptions.useGEbyage==0
+            [p_eqm_vec,GeneralEqmConditions]=StationaryGeneralEqm_subcode_fminalgo5(GeneralEqmConditionsFnOpt,GEparamsvec0,Parameters,GeneralEqmEqns,GEPriceParamNames,nGEParams,heteroagentoptions);
+        else
+            [p_eqm_vec,GeneralEqmConditions]=StationaryGeneralEqm_subcode_fminalgo5_GEbyage(GeneralEqmConditionsFnOpt,GEparamsvec0,Parameters,GeneralEqmEqns,GEPriceParamNames,heteroagentoptions.GEpriceindexesB,heteroagentoptions,N_j,heteroagentoptions.GEpriceindexes);
+        end
     elseif heteroagentoptions.fminalgo==6
         if ~isfield(heteroagentoptions,'lb') || ~isfield(heteroagentoptions,'ub')
             error('When using constrained optimization (heteroagentoptions.fminalgo=6) you must set the lower and upper bounds of the GE price parameters using heteroagentoptions.lb and heteroagentoptions.ub')
@@ -496,15 +569,19 @@ if heteroagentoptions.maxiter>0 % Can use heteroagentoptions.maxiter=0 to just e
         minoptions = optimoptions('lsqnonlin','FiniteDifferenceStepSize',heteroagentoptions.finitedifferencestepsize,'TolX',heteroagentoptions.toleranceGEprices,'TolFun',heteroagentoptions.toleranceGEcondns,'MaxFunEvals',heteroagentoptions.maxiter,'MaxIter',heteroagentoptions.maxiter);
         [p_eqm_vec,GeneralEqmConditions]=lsqnonlin(GeneralEqmConditionsFnOpt,GEparamsvec0,[],[],[],[],[],[],[],minoptions);
     elseif heteroagentoptions.fminalgo==9 % Anderson Acceleration of the shooting fixed-point map
-        [p_eqm_vec,GeneralEqmConditions]=StationaryGeneralEqm_subcode_fminalgo9_AndersonAcceleration(GeneralEqmConditionsFnOpt,GEparamsvec0,GeneralEqmEqns,GEPriceParamNames,nGEParams,heteroagentoptions);
+        if heteroagentoptions.useGEbyage==0
+            [p_eqm_vec,GeneralEqmConditions]=StationaryGeneralEqm_subcode_fminalgo9_AndersonAcceleration(GeneralEqmConditionsFnOpt,GEparamsvec0,GeneralEqmEqns,GEPriceParamNames,nGEParams,heteroagentoptions);
+        else
+            [p_eqm_vec,GeneralEqmConditions]=StationaryGeneralEqm_subcode_fminalgo9_AndersonAcceleration_GEbyage(GeneralEqmConditionsFnOpt,GEparamsvec0,GeneralEqmEqns,GEPriceParamNames,heteroagentoptions.GEpriceindexesB,heteroagentoptions,N_j,heteroagentoptions.GEpriceindexes);
+        end
     end
 
     % p_eqm_vec contains the (transformed) unconstrained parameters, not the original (constrained) parameter values.
-    [p_eqm_vec,~]=ParameterConstraints_TransformParamsToOriginal(p_eqm_vec,0:1:nGEParams,GEPriceParamNames,heteroagentoptions);
+    [p_eqm_vec,~]=ParameterConstraints_TransformParamsToOriginal(p_eqm_vec,heteroagentoptions.GEpriceindexesB,GEPriceParamNames,heteroagentoptions);
     % p_eqm_vec is now the original (constrained) parameter values.
 
     for ii=1:length(GEPriceParamNames)
-        p_eqm.(GEPriceParamNames{ii})=p_eqm_vec(ii);
+        p_eqm.(GEPriceParamNames{ii})=reshape(p_eqm_vec(heteroagentoptions.GEpriceindexes(ii,1):heteroagentoptions.GEpriceindexes(ii,2)),[],1); % N_j-by-1 for a price that depends on age
     end
 
 %%
@@ -514,7 +591,7 @@ elseif heteroagentoptions.maxiter==0 % Can use heteroagentoptions.maxiter=0 to j
     p_eqm=nan; % So user cannot misuse
     p_eqm_index=nan; % In case user asks for it
     for ii=1:length(GEPriceParamNames)
-        p_eqm_vec(ii)=Parameters.(GEPriceParamNames{ii});
+        p_eqm_vec(heteroagentoptions.GEpriceindexes(ii,1):heteroagentoptions.GEpriceindexes(ii,2))=reshape(gather(Parameters.(GEPriceParamNames{ii})),[],1);
     end
 end
 
@@ -537,7 +614,7 @@ if heteroagentoptions.outputGEstruct==1 || heteroagentoptions.outputGEstruct==2
     if isfield(heteroagentoptions,'constrainAtoB')
         heteroagentoptions.constrainAtoB=zeros(length(p_eqm_vec),1);
     end
-    GeneralEqmConditionsFnOpt=@(p) HeteroAgentStationaryEqm_Case1_FHorz_subfn(p, jequaloneDist,AgeWeightParamNames, n_d, n_a, n_z, N_j, pi_z_J, d_grid, a_grid, z_gridvals_J, ReturnFn, FnsToEvaluate, FnsToEvaluateCell, GeneralEqmEqnsCell, Parameters, DiscountFactorParamNames, ReturnFnParamNames, FnsToEvaluateParamNames, GeneralEqmEqnParamNames, GEPriceParamNames, GEeqnNames, AggVarNames, nGEprices, heteroagentoptions, simoptions, vfoptions);
+    GeneralEqmConditionsFnOpt=@(p) GEsubfn(p, jequaloneDist,AgeWeightParamNames, n_d, n_a, n_z, N_j, pi_z_J, d_grid, a_grid, z_gridvals_J, ReturnFn, FnsToEvaluate, FnsToEvaluateCell, GeneralEqmEqnsCell, Parameters, DiscountFactorParamNames, ReturnFnParamNames, FnsToEvaluateParamNames, GeneralEqmEqnParamNames, GEPriceParamNames, GEeqnNames, AggVarNames, nGEprices, heteroagentoptions, simoptions, vfoptions);
     GeneralEqmConditions=GeneralEqmConditionsFnOpt(p_eqm_vec);
 end
 if heteroagentoptions.outputGEstruct==1
@@ -562,11 +639,13 @@ if heteroagentoptions.pricehistory==1
     GEcondnpath=GEcondnpath(:,1:itercount); % drop the NaN at end
     PriceHistory.itercount=itercount;
     for pp=1:length(GEPriceParamNames)
-        PriceHistory.(GEPriceParamNames{pp})=GEpricepath(pp,:);
+        PriceHistory.(GEPriceParamNames{pp})=GEpricepath(heteroagentoptions.GEpriceindexes(pp,1):heteroagentoptions.GEpriceindexes(pp,2),:); % N_j rows for a price that depends on age
     end
     GENames=fieldnames(GeneralEqmEqns);
+    gg_c=0;
     for gg=1:length(GENames)
-        PriceHistory.(GENames{gg})=GEcondnpath(gg,:);
+        PriceHistory.(GENames{gg})=GEcondnpath(gg_c+1:gg_c+1+(N_j-1)*heteroagentoptions.GE_by_age(gg),:); % N_j rows for an eqn that depends on age
+        gg_c=gg_c+1+(N_j-1)*heteroagentoptions.GE_by_age(gg);
     end
 end
 
