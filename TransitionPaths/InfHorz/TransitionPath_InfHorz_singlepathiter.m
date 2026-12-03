@@ -40,8 +40,13 @@ if ~isfield(simoptions,'n_semiz')
     simoptions.n_semiz=0;
 end
 N_semiz=prod(simoptions.n_semiz);
+% _tplus1 of a ParamPath parameter is only allowed in the discount factor, so only Step1 needs it, and it travels in
+% transpathoptions (set by TransitionPath_InfHorz). Defaulted here, above its read, as not every caller sets it.
+if ~isfield(transpathoptions,'tplus1paramNames')
+    transpathoptions.tplus1paramNames={};
+end
 if transpathoptions.skipStep1ValueFnIter==0
-    [~,PolicyIndexesPath,aprimeReferencePath,lsdiag]=TransitionPath_InfHorz_substeps_Step1_ValueFnIter(T,PolicyIndexesPath,aprimeReferencePath,V_final,Parameters,PricePathOld,ParamPath,PricePathSizeVec,ParamPathSizeVec,PricePathNames,ParamPathNames,n_d,n_a,n_z,n_e,N_z,N_e,d_gridvals, a_grid, z_gridvals,e_gridvals,pi_z,pi_e,ReturnFn,DiscountFactorParamNames, ReturnFnParamNames, transpathoptions,vfoptions);
+    [~,PolicyIndexesPath,aprimeReferencePath,lsdiag]=TransitionPath_InfHorz_substeps_Step1_ValueFnIter(T,PolicyIndexesPath,aprimeReferencePath,V_final,Parameters,PricePathOld,ParamPath,PricePathSizeVec,ParamPathSizeVec,PricePathNames,ParamPathNames,n_d,n_a,n_z,n_e,N_z,N_e,d_gridvals, a_grid, z_gridvals,e_gridvals,pi_z,pi_e,ReturnFn,DiscountFactorParamNames, ReturnFnParamNames, transpathoptions,vfoptions,tminus1priceNames,tminus1paramNames,tplus1priceNames,transpathoptions.tplus1paramNames);
 end
 
 %% Modify PolicyIndexesPath into forms needed for forward iteration

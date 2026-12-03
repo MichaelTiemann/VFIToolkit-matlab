@@ -846,7 +846,11 @@ transpathoptions=setupGEnewprice3_shooting(transpathoptions,GeneralEqmEqns,Price
 
 
 %% Check if using _tminus1 and/or _tplus1 variables.
-[tplus1priceNames,tminus1priceNames,tminus1AggVarsNames,tminus1paramNames,tplus1pricePathkk,use_tplus1price,use_tminus1price,use_tminus1params,use_tminus1AggVars]=inputsFindtplus1tminus1(FnsToEvaluate,GeneralEqmEqns,PricePathNames,ParamPathNames,{},transpathoptions);
+% The ReturnFn can use _tminus1 (not _tplus1), and the discount factor _tplus1 and _tminus1, of prices and ParamPath parameters
+[tplus1priceNames,tminus1priceNames,tminus1AggVarsNames,tminus1paramNames,tplus1pricePathkk,use_tplus1price,use_tminus1price,use_tminus1params,use_tminus1AggVars,tplus1paramNames]=inputsFindtplus1tminus1(FnsToEvaluate,GeneralEqmEqns,PricePathNames,ParamPathNames,{},transpathoptions,ReturnFnParamNames,DiscountFactorParamNames);
+% A _tplus1 of a ParamPath parameter is only allowed in the discount factor, so only the value fn step
+% (Step1) needs it; it travels in transpathoptions so that the solvers between here and there do not change.
+transpathoptions.tplus1paramNames=tplus1paramNames;
 
 % Following lines remove transpathoptions.stockvars from tminus1priceNames, and update use_tminus1price if necessary
 if ~isempty(transpathoptions.stockvars)
@@ -871,6 +875,14 @@ if ~isempty(transpathoptions.stockvars)
         end
     end
 
+    % A stockvar _tminus1 comes from the updated price path (PricePathNew) during the forward iteration, which
+    % the value fn step (solved backwards, before it) does not have. So the ReturnFn and discount factor cannot use one.
+    for pp=1:length(stockvarsNames)
+        if any(strcmp([stockvarsNames{pp},'_tminus1'],ReturnFnParamNames)) || any(strcmp([stockvarsNames{pp},'_tminus1'],DiscountFactorParamNames))
+            error('%s is a transpathoptions.stockvars, so %s_tminus1 cannot be used in the ReturnFn or discount factor (only in FnsToEvaluate and GeneralEqmEqns)',stockvarsNames{pp},stockvarsNames{pp})
+        end
+    end
+
     % remove from stockvars from tminus1priceNames [stockvars have _tminus1 in name, but they 'cumulate' so have to be treated separately]
     for pp=1:length(stockvarsNames)
         if ~any(strcmp(stockvarsNames{pp},tminus1priceNames))
@@ -880,7 +892,7 @@ if ~isempty(transpathoptions.stockvars)
         end
     end
     if isempty(tminus1priceNames)
-        use_tminus1params=0;
+        use_tminus1price=0; % (was use_tminus1params=0, which switched off a lagged ParamPath parameter instead)
     end
 else
     use_stockvars=0;

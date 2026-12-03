@@ -1,4 +1,4 @@
-function [tplus1priceNames,tminus1priceNames,tminus1AggVarsNames,tminus1paramNames,tplus1pricePathkk,use_tplus1price,use_tminus1price,use_tminus1params,use_tminus1AggVars]=inputsFindtplus1tminus1(FnsToEvaluate,GeneralEqmEqns,PricePathNames,ParamPathNames,Names_i,transpathoptions)
+function [tplus1priceNames,tminus1priceNames,tminus1AggVarsNames,tminus1paramNames,tplus1pricePathkk,use_tplus1price,use_tminus1price,use_tminus1params,use_tminus1AggVars,tplus1paramNames,use_tplus1params]=inputsFindtplus1tminus1(FnsToEvaluate,GeneralEqmEqns,PricePathNames,ParamPathNames,Names_i,transpathoptions,ReturnFnParamNames,DiscountFactorParamNames)
 % Subscript that is used to determine if there are any '_tminus1' or
 % '_tplus1' variables used as inputs to FnsToEvaluate or GeneralEqmEqns
 % (Used as part of transition path codes). Also looks in transpathoptions.intermediateEqns, when there are any.
@@ -9,6 +9,14 @@ function [tplus1priceNames,tminus1priceNames,tminus1AggVarsNames,tminus1paramNam
 %  - Pass simoptions in place of transpathoptions when calling from
 %    EvalFnOnTransPath_* commands (those store initialvalues on simoptions
 %    rather than transpathoptions).
+%
+% ReturnFnParamNames and DiscountFactorParamNames are optional inputs (the value fn step of a transition
+% path passes them; nothing else does). The ReturnFn can use _tminus1 of a price or a ParamPath parameter,
+% and can NOT use _tplus1. The discount factor can use _tplus1 (and _tminus1) of a price or a ParamPath
+% parameter. Neither can use an aggregate variable, as the value fn is solved backwards before the
+% aggregates are known. Names found there are added to tminus1priceNames, tminus1paramNames and
+% tplus1priceNames, and the discount factor's _tplus1 of a ParamPath parameter goes in tplus1paramNames
+% (the only place a _tplus1 of a ParamPath parameter is allowed).
 
 % Check for using _tminus1 (for price or AggVars) or _tplus1
 FnInputNames={}; % This is what we want to create
@@ -151,17 +159,75 @@ elseif prod(tminus1UsedAsPriceOrAggVar)==0
     error('FnsToEvaluate or GeneralEqmEqns are trying to use a _tminus1 input that is NEITHER a price NOR an an aggregate (determined by FnsToEvaluate)')
 end
 
+%% ReturnFn and discount factor (used by the value fn step of a transition path)
+if ~exist('ReturnFnParamNames','var')
+    ReturnFnParamNames={};
+end
+if ~exist('DiscountFactorParamNames','var')
+    DiscountFactorParamNames={};
+end
+tplus1paramNames={}; ntplus1params=0;
+% The ReturnFn can not use _tplus1 (of anything)
+for ii=1:length(ReturnFnParamNames)
+    temp=ReturnFnParamNames{ii};
+    if length(temp)>7 && strcmp(temp(end-6:end),'_tplus1')
+        error('ReturnFn cannot use _tplus1 inputs (found %s); _tplus1 can only be used in the discount factor (DiscountFactorParamNames)',temp)
+    end
+end
+% _tminus1 in the ReturnFn and the discount factor, and _tplus1 in the discount factor, must be of a price or a ParamPath parameter
+VFlagNames=[ReturnFnParamNames(:); DiscountFactorParamNames(:)];
+VFlagWhere=[repmat({'ReturnFn'},length(ReturnFnParamNames),1); repmat({'discount factor'},length(DiscountFactorParamNames),1)];
+for ii=1:length(VFlagNames)
+    temp=VFlagNames{ii};
+    if length(temp)>8 && strcmp(temp(end-7:end),'_tminus1')
+        basename=temp(1:end-8);
+        if any(strcmp(basename,PricePathNames))
+            if ~any(strcmp(basename,tminus1priceNames))
+                ntminus1prices=ntminus1prices+1;
+                tminus1priceNames{ntminus1prices}=basename;
+            end
+        elseif any(strcmp(basename,ParamPathNames))
+            if ~any(strcmp(basename,tminus1paramNames))
+                ntminus1params=ntminus1params+1;
+                tminus1paramNames{ntminus1params}=basename;
+            end
+        else
+            error('The %s uses %s, but %s is neither in PricePath nor in ParamPath (the %s can only use _tminus1 of a price or a ParamPath parameter; not of an aggregate variable, as the value fn is solved before the aggregates are known)',VFlagWhere{ii},temp,basename,VFlagWhere{ii})
+        end
+    elseif length(temp)>7 && strcmp(temp(end-6:end),'_tplus1') % only the discount factor gets here (ReturnFn errored above)
+        basename=temp(1:end-7);
+        if any(strcmp(basename,PricePathNames))
+            if ~any(strcmp(basename,tplus1priceNames))
+                ntplus1prices=ntplus1prices+1;
+                tplus1priceNames{ntplus1prices}=basename;
+                tplus1pricePathkk(ntplus1prices)=find(strcmp(basename,PricePathNames));
+            end
+        elseif any(strcmp(basename,ParamPathNames))
+            if ~any(strcmp(basename,tplus1paramNames))
+                ntplus1params=ntplus1params+1;
+                tplus1paramNames{ntplus1params}=basename;
+            end
+        else
+            error('The %s uses %s, but %s is neither in PricePath nor in ParamPath (the %s can only use _tplus1 of a price or a ParamPath parameter)',VFlagWhere{ii},temp,basename,VFlagWhere{ii})
+        end
+    end
+end
+
 %% Set the use_* flags, and (where relevant) check that initialvalues are present in transpathoptions
 use_tplus1price=0;
 if ~isempty(tplus1priceNames)
     use_tplus1price=1;
 end
+use_tplus1params=0;
+if ~isempty(tplus1paramNames)
+    use_tplus1params=1;
+end
 use_tminus1price=0;
 if ~isempty(tminus1priceNames)
     use_tminus1price=1;
     for ii=1:length(tminus1priceNames)
-        if ~isfield(transpathoptions.initialvalues,tminus1priceNames{ii})
-            error('Using %s as an input (to FnsToEvaluate or GeneralEqmEqns) but it is not in transpathoptions.initialvalues \n',tminus1priceNames{ii})
+        if ~isfield(transpathoptions,'initialvalues') || ~isfield(transpathoptions.initialvalues,tminus1priceNames{ii})
+            error('Using %s as an input (to FnsToEvaluate, GeneralEqmEqns, ReturnFn or discount factor) but it is not in transpathoptions.initialvalues \n',tminus1priceNames{ii})
         end
     end
 end
@@ -169,8 +235,8 @@ use_tminus1params=0;
 if ~isempty(tminus1paramNames)
     use_tminus1params=1;
     for ii=1:length(tminus1paramNames)
-        if ~isfield(transpathoptions.initialvalues,tminus1paramNames{ii})
-            error('Using %s as an input (to FnsToEvaluate or GeneralEqmEqns) but it is not in transpathoptions.initialvalues \n',tminus1paramNames{ii})
+        if ~isfield(transpathoptions,'initialvalues') || ~isfield(transpathoptions.initialvalues,tminus1paramNames{ii})
+            error('Using %s as an input (to FnsToEvaluate, GeneralEqmEqns, ReturnFn or discount factor) but it is not in transpathoptions.initialvalues \n',tminus1paramNames{ii})
         end
     end
 end

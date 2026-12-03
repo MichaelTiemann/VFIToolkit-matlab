@@ -1,4 +1,4 @@
-function [VPath,PolicyIndexesPath]=TransitionPath_InfHorz_substeps_Step1_ValueFnIter_ExpAsset(T,PolicyIndexesPath,V_final,Parameters,PricePathOld,ParamPath,PricePathSizeVec,ParamPathSizeVec,PricePathNames,ParamPathNames,n_d1,n_d2,n_a1,n_a2,n_z,n_e,N_z,N_e,d_gridvals, d2_gridvals, a1_gridvals, a2_grid, z_gridvals,e_gridvals,pi_z,pi_e,ReturnFn,aprimeFn,DiscountFactorParamNames,ReturnFnParamNames,aprimeFnParamNames,transpathoptions,vfoptions)
+function [VPath,PolicyIndexesPath]=TransitionPath_InfHorz_substeps_Step1_ValueFnIter_ExpAsset(T,PolicyIndexesPath,V_final,Parameters,PricePathOld,ParamPath,PricePathSizeVec,ParamPathSizeVec,PricePathNames,ParamPathNames,n_d1,n_d2,n_a1,n_a2,n_z,n_e,N_z,N_e,d_gridvals, d2_gridvals, a1_gridvals, a2_grid, z_gridvals,e_gridvals,pi_z,pi_e,ReturnFn,aprimeFn,DiscountFactorParamNames,ReturnFnParamNames,aprimeFnParamNames,transpathoptions,vfoptions,tminus1priceNames,tminus1paramNames,tplus1priceNames,tplus1paramNames)
 % VPath is empty, but I am setting it up so that it can be included as an option later on.
 VPath=[];
 
@@ -9,9 +9,30 @@ if N_z==0 && N_e==0
     for tt=1:T-1 %so t=T-i
         for kk=1:length(PricePathNames)
             Parameters.(PricePathNames{kk})=PricePathOld(T-tt,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+            % _tminus1 and _tplus1, only of the names the parser found (ReturnFn: _tminus1; discount factor: _tplus1 and _tminus1)
+            if any(strcmp(PricePathNames{kk},tminus1priceNames))
+                if T-tt>1
+                    Parameters.([PricePathNames{kk},'_tminus1'])=PricePathOld(T-tt-1,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+                else
+                    Parameters.([PricePathNames{kk},'_tminus1'])=transpathoptions.initialvalues.(PricePathNames{kk});
+                end
+            end
+            if any(strcmp(PricePathNames{kk},tplus1priceNames))
+                Parameters.([PricePathNames{kk},'_tplus1'])=PricePathOld(T-tt+1,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+            end
         end
         for kk=1:length(ParamPathNames)
             Parameters.(ParamPathNames{kk})=ParamPath(T-tt,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+            if any(strcmp(ParamPathNames{kk},tminus1paramNames))
+                if T-tt>1
+                    Parameters.([ParamPathNames{kk},'_tminus1'])=ParamPath(T-tt-1,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+                else
+                    Parameters.([ParamPathNames{kk},'_tminus1'])=transpathoptions.initialvalues.(ParamPathNames{kk});
+                end
+            end
+            if any(strcmp(ParamPathNames{kk},tplus1paramNames))
+                Parameters.([ParamPathNames{kk},'_tplus1'])=ParamPath(T-tt+1,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+            end
         end
 
         error('Not yet implemented')
@@ -29,9 +50,30 @@ elseif N_z>0 && N_e==0
 
         for kk=1:length(PricePathNames)
             Parameters.(PricePathNames{kk})=PricePathOld(T-ttr,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+            % _tminus1 and _tplus1, only of the names the parser found (ReturnFn: _tminus1; discount factor: _tplus1 and _tminus1)
+            if any(strcmp(PricePathNames{kk},tminus1priceNames))
+                if T-ttr>1
+                    Parameters.([PricePathNames{kk},'_tminus1'])=PricePathOld(T-ttr-1,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+                else
+                    Parameters.([PricePathNames{kk},'_tminus1'])=transpathoptions.initialvalues.(PricePathNames{kk});
+                end
+            end
+            if any(strcmp(PricePathNames{kk},tplus1priceNames))
+                Parameters.([PricePathNames{kk},'_tplus1'])=PricePathOld(T-ttr+1,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+            end
         end
         for kk=1:length(ParamPathNames)
             Parameters.(ParamPathNames{kk})=ParamPath(T-ttr,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+            if any(strcmp(ParamPathNames{kk},tminus1paramNames))
+                if T-ttr>1
+                    Parameters.([ParamPathNames{kk},'_tminus1'])=ParamPath(T-ttr-1,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+                else
+                    Parameters.([ParamPathNames{kk},'_tminus1'])=transpathoptions.initialvalues.(ParamPathNames{kk});
+                end
+            end
+            if any(strcmp(ParamPathNames{kk},tplus1paramNames))
+                Parameters.([ParamPathNames{kk},'_tplus1'])=ParamPath(T-ttr+1,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+            end
         end
 
         if transpathoptions.zpathtrivial==0
@@ -53,9 +95,30 @@ elseif N_z==0 && N_e>0
 
         for kk=1:length(PricePathNames)
             Parameters.(PricePathNames{kk})=PricePathOld(T-ttr,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+            % _tminus1 and _tplus1, only of the names the parser found (ReturnFn: _tminus1; discount factor: _tplus1 and _tminus1)
+            if any(strcmp(PricePathNames{kk},tminus1priceNames))
+                if T-ttr>1
+                    Parameters.([PricePathNames{kk},'_tminus1'])=PricePathOld(T-ttr-1,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+                else
+                    Parameters.([PricePathNames{kk},'_tminus1'])=transpathoptions.initialvalues.(PricePathNames{kk});
+                end
+            end
+            if any(strcmp(PricePathNames{kk},tplus1priceNames))
+                Parameters.([PricePathNames{kk},'_tplus1'])=PricePathOld(T-ttr+1,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+            end
         end
         for kk=1:length(ParamPathNames)
             Parameters.(ParamPathNames{kk})=ParamPath(T-ttr,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+            if any(strcmp(ParamPathNames{kk},tminus1paramNames))
+                if T-ttr>1
+                    Parameters.([ParamPathNames{kk},'_tminus1'])=ParamPath(T-ttr-1,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+                else
+                    Parameters.([ParamPathNames{kk},'_tminus1'])=transpathoptions.initialvalues.(ParamPathNames{kk});
+                end
+            end
+            if any(strcmp(ParamPathNames{kk},tplus1paramNames))
+                Parameters.([ParamPathNames{kk},'_tplus1'])=ParamPath(T-ttr+1,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+            end
         end
 
         if transpathoptions.zpathtrivial==0
@@ -78,9 +141,30 @@ elseif N_z>0 && N_e>0
 
         for kk=1:length(PricePathNames)
             Parameters.(PricePathNames{kk})=PricePathOld(T-ttr,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+            % _tminus1 and _tplus1, only of the names the parser found (ReturnFn: _tminus1; discount factor: _tplus1 and _tminus1)
+            if any(strcmp(PricePathNames{kk},tminus1priceNames))
+                if T-ttr>1
+                    Parameters.([PricePathNames{kk},'_tminus1'])=PricePathOld(T-ttr-1,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+                else
+                    Parameters.([PricePathNames{kk},'_tminus1'])=transpathoptions.initialvalues.(PricePathNames{kk});
+                end
+            end
+            if any(strcmp(PricePathNames{kk},tplus1priceNames))
+                Parameters.([PricePathNames{kk},'_tplus1'])=PricePathOld(T-ttr+1,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+            end
         end
         for kk=1:length(ParamPathNames)
             Parameters.(ParamPathNames{kk})=ParamPath(T-ttr,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+            if any(strcmp(ParamPathNames{kk},tminus1paramNames))
+                if T-ttr>1
+                    Parameters.([ParamPathNames{kk},'_tminus1'])=ParamPath(T-ttr-1,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+                else
+                    Parameters.([ParamPathNames{kk},'_tminus1'])=transpathoptions.initialvalues.(ParamPathNames{kk});
+                end
+            end
+            if any(strcmp(ParamPathNames{kk},tplus1paramNames))
+                Parameters.([ParamPathNames{kk},'_tplus1'])=ParamPath(T-ttr+1,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+            end
         end
 
         if transpathoptions.zpathtrivial==0
