@@ -941,7 +941,18 @@ if transpathoptions.verbose==1
 end
 
 %% Check if using _tminus1 and/or _tplus1 variables.
-[tplus1priceNames,tminus1priceNames,tminus1AggVarsNames,tminus1paramNames,tplus1pricePathkk,use_tplus1price,use_tminus1price,use_tminus1params,use_tminus1AggVars]=inputsFindtplus1tminus1(FnsToEvaluate,GeneralEqmEqns,PricePathNames,ParamPathNamesAll,PTypeStructure.Names_i,transpathoptions);
+% The ReturnFn (can use _tminus1) and the discount factor (can use _tminus1 and _tplus1) can differ by ptype,
+% so the parser is given the names used by any ptype
+ReturnFnParamNamesAll={};
+DiscountFactorParamNamesAll={};
+for ii=1:N_i
+    iistr=PTypeStructure.Names_i{ii};
+    ReturnFnParamNamesAll=[ReturnFnParamNamesAll(:); PTypeStructure.(iistr).ReturnFnParamNames(:)];
+    DiscountFactorParamNamesAll=[DiscountFactorParamNamesAll(:); PTypeStructure.(iistr).DiscountFactorParamNames(:)];
+end
+ReturnFnParamNamesAll=unique(ReturnFnParamNamesAll);
+DiscountFactorParamNamesAll=unique(DiscountFactorParamNamesAll);
+[tplus1priceNames,tminus1priceNames,tminus1AggVarsNames,tminus1paramNames,tplus1pricePathkk,use_tplus1price,use_tminus1price,use_tminus1params,use_tminus1AggVars,tplus1paramNames]=inputsFindtplus1tminus1(FnsToEvaluate,GeneralEqmEqns,PricePathNames,ParamPathNamesAll,PTypeStructure.Names_i,transpathoptions,ReturnFnParamNamesAll,DiscountFactorParamNamesAll);
 
 if ~isempty(transpathoptions.stockvars)
     error('Cannot yet use transpathoptions.stockvars with permanent types')
@@ -978,6 +989,31 @@ for ii=1:N_i
                 PTypeStructure.(iistr).transpathoptions.initialvalues.(tminus1paramNames{pp})=temp.(iistr);
             elseif length(temp)==N_i && N_i>1
                 PTypeStructure.(iistr).transpathoptions.initialvalues.(tminus1paramNames{pp})=temp(ii);
+            end
+        end
+    end
+    % The discount factor _tplus1 of a ParamPath parameter is set in the value fn step (read from transpathoptions)
+    PTypeStructure.(iistr).transpathoptions.tplus1paramNames=tplus1paramNames;
+    % A ptype's ReturnFn or discount factor can only lag/lead a ParamPath parameter that is on the path for that
+    % ptype (a ParamPath structure with no field for the ptype leaves the parameter off its path, and the value fn
+    % step would then never set the _tminus1/_tplus1)
+    for pp=1:length(PTypeStructure.(iistr).ReturnFnParamNames)
+        temp=PTypeStructure.(iistr).ReturnFnParamNames{pp};
+        if length(temp)>8 && strcmp(temp(end-7:end),'_tminus1')
+            if any(strcmp(temp(1:end-8),ParamPathNamesAll)) && ~any(strcmp(temp(1:end-8),PTypeStructure.(iistr).ParamPathNames))
+                error('The ReturnFn of permanent type %s uses %s, but ParamPath.%s has no path for permanent type %s',iistr,temp,temp(1:end-8),iistr)
+            end
+        end
+    end
+    for pp=1:length(PTypeStructure.(iistr).DiscountFactorParamNames)
+        temp=PTypeStructure.(iistr).DiscountFactorParamNames{pp};
+        if length(temp)>8 && strcmp(temp(end-7:end),'_tminus1')
+            if any(strcmp(temp(1:end-8),ParamPathNamesAll)) && ~any(strcmp(temp(1:end-8),PTypeStructure.(iistr).ParamPathNames))
+                error('The discount factor of permanent type %s uses %s, but ParamPath.%s has no path for permanent type %s',iistr,temp,temp(1:end-8),iistr)
+            end
+        elseif length(temp)>7 && strcmp(temp(end-6:end),'_tplus1')
+            if any(strcmp(temp(1:end-7),ParamPathNamesAll)) && ~any(strcmp(temp(1:end-7),PTypeStructure.(iistr).ParamPathNames))
+                error('The discount factor of permanent type %s uses %s, but ParamPath.%s has no path for permanent type %s',iistr,temp,temp(1:end-7),iistr)
             end
         end
     end
