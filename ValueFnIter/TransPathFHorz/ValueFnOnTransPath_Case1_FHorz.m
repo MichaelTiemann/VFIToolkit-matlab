@@ -399,12 +399,14 @@ if ~isempty(aprimeReferencePathIn) && vfoptions.localsearch~=1
     error('ValueFnOnTransPath_Case1_FHorz: vfoptions.aprimeReferencePath (internal) is only used by a restricted sweep, vfoptions.localsearch=2')
 end
 userefpath=~isempty(aprimeReferencePathIn);
-if (userefpath || vfoptions.localsearchseed==1) && (strcmp(vfoptions.exoticpreferences,'QuasiHyperbolic') || vfoptions.experienceasset>=1 || vfoptions.experienceassetz>=1 || prod(vfoptions.n_semiz)>0 || ~isscalar(n_a))
-    error('ValueFnOnTransPath_Case1_FHorz: vfoptions.aprimeReferencePath and vfoptions.localsearchseed (internal) are only implemented for the standard endogenous state, with one endogenous state')
+% With a semi-exogenous state the reference is conditional on (d1,d2), N_dref=N_d1*N_d2=N_d, and N_rest is over
+% (a,semiz,z,e,j), as Step1_ValueFnIter_SemiExo stores it; ValueFnOnTransPath_FHorz_SemiExo carries it
+if (userefpath || vfoptions.localsearchseed==1) && (strcmp(vfoptions.exoticpreferences,'QuasiHyperbolic') || vfoptions.experienceasset>=1 || vfoptions.experienceassetz>=1 || ~isscalar(n_a))
+    error('ValueFnOnTransPath_Case1_FHorz: vfoptions.aprimeReferencePath and vfoptions.localsearchseed (internal) are only implemented for the standard endogenous state (with or without a semi-exogenous state), with one endogenous state')
 end
 seedtofastOLG=(fastOLGwas2 && transpathoptions.fastOLG==0 && vfoptions.localsearchseed==1); % a slowOLG seed for fastOLG restricted sweeps
 N_dref=max(N_d,1);
-N_rest=N_a*max(N_z,1)*max(N_e,1)*N_j;
+N_rest=N_a*max(N_bothz,1)*max(N_e,1)*N_j; % N_bothz=N_z without a semi-exogenous state
 aprimeReferencePath=[];
 if userefpath || vfoptions.localsearchseed==1
     aprimeReferencePath=zeros(N_dref,N_rest,T-1,'uint16','gpuArray');
@@ -438,8 +440,25 @@ end
 % them (and before the reshape) because the reshape had no semiz dimension; the reshape
 % above is now semiz-aware, so the subfunction is handed V_final/Policy_final ready to use.
 if prod(vfoptions.n_semiz)>0
-    [VPath,PolicyPath]=ValueFnOnTransPath_FHorz_SemiExo(PricePath, PricePathNames, PricePathSizeVec, ParamPath, ParamPathNames, ParamPathSizeVec, T, V_final, Policy_final, Parameters, n_d,n_a,n_z,n_e, N_a,N_z,N_e, N_j, d_grid, a_grid, z_gridvals_J, e_gridvals_J, pi_z_J, pi_e_J, DiscountFactorParamNames, ReturnFn, ReturnFnParamNames, transpathoptions, vfoptions);
-    varargout={VPath,PolicyPath};
+    [VPath,PolicyPath,aprimeReferencePath]=ValueFnOnTransPath_FHorz_SemiExo(PricePath, PricePathNames, PricePathSizeVec, ParamPath, ParamPathNames, ParamPathSizeVec, T, V_final, Policy_final, Parameters, n_d,n_a,n_z,n_e, N_a,N_z,N_e, N_j, d_grid, a_grid, z_gridvals_J, e_gridvals_J, pi_z_J, pi_e_J, DiscountFactorParamNames, ReturnFn, ReturnFnParamNames, aprimeReferencePathIn, seedtofastOLG, transpathoptions, vfoptions);
+    % The edge counts of a restricted sweep with the internal reference, as for the standard case below (each
+    % (d1,d2)'s argmax within its own window; an answer at the GRID's own edge is a corner solution and does not count)
+    lsdiag=[];
+    if userefpath
+        lsdiag.movemax=0; lsdiag.nedge=0; lsdiag.ntotal=0;
+        nls=vfoptions.nlocalsearch;
+        for tt=1:T-1
+            refslot=double(aprimeReferencePathIn(:,:,tt)); % CAST: uint16 arithmetic saturates
+            refnew=double(aprimeReferencePath(:,:,tt));
+            loweredge=min(max(refslot-nls,1),N_a-2*nls);
+            hitbottom=(refnew==loweredge) & (loweredge>1);
+            hittop=(refnew==loweredge+2*nls) & (loweredge+2*nls<N_a);
+            lsdiag.nedge=lsdiag.nedge+gather(sum(hitbottom | hittop,'all'));
+            lsdiag.ntotal=lsdiag.ntotal+numel(refslot);
+            lsdiag.movemax=max(lsdiag.movemax,gather(max(abs(refnew-refslot),[],'all')));
+        end
+    end
+    varargout={VPath,PolicyPath,aprimeReferencePath,lsdiag};
     return
 end
 

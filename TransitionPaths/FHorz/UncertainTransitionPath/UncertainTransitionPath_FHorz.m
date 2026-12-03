@@ -82,8 +82,9 @@ function [PricePathTree, UncertainTPathSummary]=UncertainTransitionPath_FHorz(Pr
 %
 % SEMI-EXOGENOUS STATES (vfoptions.n_semiz, semiz_grid, SemiExoStateFn, and the same in simoptions), as in
 %   TransitionPath_Case1_FHorz: the distributions and value fns are then [n_a,n_semiz,n_z,N_j]. The parameters of
-%   SemiExoStateFn can be on the ParamPath, so the semi-exogenous transitions can depend on S. Not implemented with a
-%   semi-exogenous state on the tree: local search, and newborns that change over the path or with S (the
+%   SemiExoStateFn can be on the ParamPath, so the semi-exogenous transitions can depend on S. Local search works with
+%   them (the reference conditional on (d1,d2)), except transpathoptions.fastOLG=2 with vfoptions.lowmemory>0. Not
+%   implemented with a semi-exogenous state on the tree: newborns that change over the path or with S (the
 %   deterministic semi-exogenous agent dist takes one jequaloneDist), so jequaloneDist must be a single [n_a,n_semiz,n_z].
 %
 % Not yet: stockvars, experience assets, exoticpreferences, permanent types.
@@ -208,9 +209,9 @@ if isfield(transpathoptions,'stockvars') && ~isempty(transpathoptions.stockvars)
 end
 % SEMI-EXOGENOUS STATES, as in TransitionPath_Case1_FHorz (vfoptions and simoptions both need n_semiz, semiz_grid and
 % SemiExoStateFn; the parameters of SemiExoStateFn can be on the ParamPath, and so can depend on S). Refused with it:
-% local search (the internal per-period reference of ValueFnOnTransPath_Case1_FHorz, which local search on the tree
-% uses, does not cover it), and newborns that change over the path (the semi-exogenous agent dist takes a single
-% jequaloneDist)
+% newborns that change over the path (the semi-exogenous agent dist takes a single jequaloneDist), and, with local
+% search, transpathoptions.fastOLG=2 with vfoptions.lowmemory>0 (its full sweeps are slowOLG, whose semi-exogenous seed
+% sweeps have no lowmemory, as in TransitionPath_Case1_FHorz)
 if ~isfield(vfoptions,'n_semiz')
     vfoptions.n_semiz=0;
 end
@@ -221,8 +222,11 @@ if prod(vfoptions.n_semiz)>0
     if prod(simoptions.n_semiz)==0
         error('UncertainTransitionPath_FHorz: vfoptions.n_semiz is set, so simoptions needs the semi-exogenous state too (simoptions.n_semiz, semiz_grid and SemiExoStateFn)')
     end
-    if vfoptions.localsearch==1
-        error('UncertainTransitionPath_FHorz: vfoptions.localsearch=1 is not implemented with a semi-exogenous state for uncertain transition paths')
+    if ~isfield(vfoptions,'lowmemory')
+        vfoptions.lowmemory=0;
+    end
+    if vfoptions.localsearch==1 && transpathoptions.fastOLG==2 && vfoptions.lowmemory>0
+        error('UncertainTransitionPath_FHorz: vfoptions.localsearch=1 with a semi-exogenous state and transpathoptions.fastOLG=2 does not support vfoptions.lowmemory>0 (use transpathoptions.fastOLG=1)')
     end
     if isstruct(jequaloneDist) || numel(jequaloneDist)~=numel(AgentDist_initial)/N_j
         error('UncertainTransitionPath_FHorz: with a semi-exogenous state jequaloneDist must be [n_a,n_semiz,n_z] (the same in every period and every S); newborns that change over the path are not implemented with a semi-exogenous state')

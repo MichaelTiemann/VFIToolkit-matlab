@@ -1,9 +1,16 @@
-function [VPath,PolicyPath]=ValueFnOnTransPath_FHorz_SemiExo(PricePath, PricePathNames, PricePathSizeVec, ParamPath, ParamPathNames, ParamPathSizeVec, T, V_final, Policy_final, Parameters, n_d,n_a,n_z,n_e, N_a,N_z,N_e, N_j, d_grid, a_grid, z_gridvals_J, e_gridvals_J, pi_z_J, pi_e_J, DiscountFactorParamNames, ReturnFn, ReturnFnParamNames, transpathoptions, vfoptions)
+function [VPath,PolicyPath,aprimeReferencePath]=ValueFnOnTransPath_FHorz_SemiExo(PricePath, PricePathNames, PricePathSizeVec, ParamPath, ParamPathNames, ParamPathSizeVec, T, V_final, Policy_final, Parameters, n_d,n_a,n_z,n_e, N_a,N_z,N_e, N_j, d_grid, a_grid, z_gridvals_J, e_gridvals_J, pi_z_J, pi_e_J, DiscountFactorParamNames, ReturnFn, ReturnFnParamNames, aprimeReferencePathIn, seedtofastOLG, transpathoptions, vfoptions)
 % Semi-exogenous state: transitions of semiz depend on the decision variable d2 (the last vfoptions.l_dsemiz decision variables).
 % Note: unlike the ExpAsset/ExpAssetz versions, this is called BEFORE the standard reshapes of V_final/Policy_final in
 % ValueFnOnTransPath_Case1_FHorz (because those reshapes do not know about the semiz dimension). So V_final and
 % Policy_final arrive in their user shapes, and this command does all the (un)reshaping itself.
 % Internally semiz and z are treated as the single composite bothz=(semiz,z), with semiz indexing fastest.
+%
+% INTERNAL, for ValueFnOnUncertainTransPath_FHorz (see the internal option in ValueFnOnTransPath_Case1_FHorz):
+% aprimeReferencePathIn ([] unless given) is the reference of a restricted sweep (vfoptions.localsearch, forced),
+% [N_dref,N_rest,T-1] uint16, N_dref=N_d1*N_d2 (N_d2 with no d1), N_rest the (a,bothz,e,j) of the period in the order
+% of the raws' own Policy (slowOLG (a,bothz,e,j), fastOLG (a,j,bothz,e)), as Step1_ValueFnIter_SemiExo stores it.
+% The third output is the reference this sweep leaves behind (a restricted sweep, or a seed sweep with
+% vfoptions.localsearchseed=1), else []. seedtofastOLG=1 puts a slowOLG seed in the fastOLG layout (fastOLG=2).
 
 n_semiz=vfoptions.n_semiz;
 N_semiz=prod(n_semiz);
@@ -33,6 +40,18 @@ d2_gridvals=vfoptions.setup_semiexo.d2_gridvals;
 
 l_d=length(n_d);
 l_aprime=1; % semiz only allows scalar n_a
+
+% The internal reference (see above)
+if ~isfield(vfoptions,'localsearchseed')
+    vfoptions.localsearchseed=0;
+end
+userefpath=~isempty(aprimeReferencePathIn);
+N_dref=max(prod(n_d1),1)*prod(n_d2);
+N_rest=N_a*N_bothz*max(N_e,1)*N_j;
+aprimeReferencePath=[];
+if userefpath || vfoptions.localsearchseed==1
+    aprimeReferencePath=zeros(N_dref,N_rest,T-1,'uint16','gpuArray');
+end
 
 if transpathoptions.fastOLG==1 && N_z>0
     % The fastOLG SemiExo value fn raws form joint bothz=(semiz,z) expectations over all N_j slices, so
@@ -85,15 +104,27 @@ if N_e==0
                 pi_semiz_J=transpathoptions.pi_semiz_J_T(:,:,:,:,T-ttr);
             end
 
-            if N_z==0
-                [V, Policy]=ValueFnIter_FHorz_TPath_SingleStep_SemiExo_noz(V,n_d1,n_d2,n_a,n_semiz,N_j,d1_gridvals,d2_gridvals, a_grid, semiz_gridvals_J, pi_semiz_J, ReturnFn, Parameters, DiscountFactorParamNames, ReturnFnParamNames, [], vfoptions);
+            if userefpath
+                refslot=double(aprimeReferencePathIn(:,:,T-ttr)); % CAST: uint16 arithmetic saturates
             else
-                [V, Policy]=ValueFnIter_FHorz_TPath_SingleStep_SemiExo(V,n_d1,n_d2,n_a,n_z,n_semiz,N_j,d1_gridvals,d2_gridvals, a_grid, z_gridvals_J, semiz_gridvals_J, pi_z_J, pi_semiz_J, ReturnFn, Parameters, DiscountFactorParamNames, ReturnFnParamNames, [], vfoptions);
+                refslot=[]; % the dispatchers then centre a forced restricted sweep on staying put
+            end
+            if N_z==0
+                [V, Policy, aprimeRefNew]=ValueFnIter_FHorz_TPath_SingleStep_SemiExo_noz(V,n_d1,n_d2,n_a,n_semiz,N_j,d1_gridvals,d2_gridvals, a_grid, semiz_gridvals_J, pi_semiz_J, ReturnFn, Parameters, DiscountFactorParamNames, ReturnFnParamNames, refslot, vfoptions);
+            else
+                [V, Policy, aprimeRefNew]=ValueFnIter_FHorz_TPath_SingleStep_SemiExo(V,n_d1,n_d2,n_a,n_z,n_semiz,N_j,d1_gridvals,d2_gridvals, a_grid, z_gridvals_J, semiz_gridvals_J, pi_z_J, pi_semiz_J, ReturnFn, Parameters, DiscountFactorParamNames, ReturnFnParamNames, refslot, vfoptions);
             end
             % The V input is next period value fn, the V output is this period.
 
             PolicyPath(:,:,:,:,T-ttr)=Policy;
             VPath(:,:,:,T-ttr)=V;
+            if userefpath || vfoptions.localsearchseed==1
+                if seedtofastOLG==1
+                    aprimeReferencePath(:,:,T-ttr)=reshape(permute(reshape(aprimeRefNew,[N_dref,N_a,N_bothz,N_j]),[1,2,4,3]),[N_dref,N_rest]); % (a,bothz,j) to the fastOLG (a,j,bothz)
+                else
+                    aprimeReferencePath(:,:,T-ttr)=reshape(aprimeRefNew,[N_dref,N_rest]);
+                end
+            end
         end
 
     else
@@ -129,15 +160,23 @@ if N_e==0
                 pi_semiz_J=transpathoptions.pi_semiz_J_T(:,:,:,:,T-ttr); % fastOLG: (j,semiz',semiz,d2), the j=N_j zero row already appended by the TPath setup
             end
 
-            if N_z==0
-                [V, Policy]=ValueFnIter_FHorz_TPath_SingleStep_fastOLG_SemiExo_noz(V,n_d1,n_d2,n_a,n_semiz,N_j,d1_gridvals,d2_gridvals, a_grid, semiz_gridvals_J, pi_semiz_J, ReturnFn, Parameters, DiscountFactorParamNames, ReturnFnParamNames, [], vfoptions);
+            if userefpath
+                refslot=double(aprimeReferencePathIn(:,:,T-ttr)); % CAST: uint16 arithmetic saturates
             else
-                [V, Policy]=ValueFnIter_FHorz_TPath_SingleStep_fastOLG_SemiExo(V,n_d1,n_d2,n_a,n_z,n_semiz,N_j,d1_gridvals,d2_gridvals, a_grid, z_gridvals_J, semiz_gridvals_J, pi_z_J, pi_semiz_J, ReturnFn, Parameters, DiscountFactorParamNames, ReturnFnParamNames, [], vfoptions);
+                refslot=[]; % the dispatchers then centre a forced restricted sweep on staying put
+            end
+            if N_z==0
+                [V, Policy, aprimeRefNew]=ValueFnIter_FHorz_TPath_SingleStep_fastOLG_SemiExo_noz(V,n_d1,n_d2,n_a,n_semiz,N_j,d1_gridvals,d2_gridvals, a_grid, semiz_gridvals_J, pi_semiz_J, ReturnFn, Parameters, DiscountFactorParamNames, ReturnFnParamNames, refslot, vfoptions);
+            else
+                [V, Policy, aprimeRefNew]=ValueFnIter_FHorz_TPath_SingleStep_fastOLG_SemiExo(V,n_d1,n_d2,n_a,n_z,n_semiz,N_j,d1_gridvals,d2_gridvals, a_grid, z_gridvals_J, semiz_gridvals_J, pi_z_J, pi_semiz_J, ReturnFn, Parameters, DiscountFactorParamNames, ReturnFnParamNames, refslot, vfoptions);
             end
             % The V input is next period value fn, the V output is this period.
 
             PolicyPath(:,:,:,:,T-ttr)=permute(reshape(Policy,[size(PolicyPath,1),N_a,N_j,N_bothz]),[1,2,4,3]); % fastOLG (a,j,bothz) to standard (a,bothz,j)
             VPath(:,:,:,T-ttr)=permute(reshape(V,[N_a,N_j,N_bothz]),[1,3,2]); % fastOLG (a,j)-by-bothz to standard (a,bothz,j)
+            if userefpath || vfoptions.localsearchseed==1
+                aprimeReferencePath(:,:,T-ttr)=reshape(aprimeRefNew,[N_dref,N_rest]); % in the fastOLG layout, (a,j,bothz)
+            end
         end
     end
 
@@ -175,15 +214,27 @@ else % N_e>0
                 pi_semiz_J=transpathoptions.pi_semiz_J_T(:,:,:,:,T-ttr);
             end
 
-            if N_z==0
-                [V, Policy]=ValueFnIter_FHorz_TPath_SingleStep_SemiExo_noz_e(V,n_d1,n_d2,n_a,n_semiz,n_e,N_j,d1_gridvals,d2_gridvals, a_grid, semiz_gridvals_J, e_gridvals_J, pi_semiz_J, pi_e_J, ReturnFn, Parameters, DiscountFactorParamNames, ReturnFnParamNames, [], vfoptions);
+            if userefpath
+                refslot=double(aprimeReferencePathIn(:,:,T-ttr)); % CAST: uint16 arithmetic saturates
             else
-                [V, Policy]=ValueFnIter_FHorz_TPath_SingleStep_SemiExo_e(V,n_d1,n_d2,n_a,n_z,n_semiz,n_e,N_j,d1_gridvals,d2_gridvals, a_grid, z_gridvals_J, semiz_gridvals_J, e_gridvals_J, pi_z_J, pi_semiz_J, pi_e_J, ReturnFn, Parameters, DiscountFactorParamNames, ReturnFnParamNames, [], vfoptions);
+                refslot=[]; % the dispatchers then centre a forced restricted sweep on staying put
+            end
+            if N_z==0
+                [V, Policy, aprimeRefNew]=ValueFnIter_FHorz_TPath_SingleStep_SemiExo_noz_e(V,n_d1,n_d2,n_a,n_semiz,n_e,N_j,d1_gridvals,d2_gridvals, a_grid, semiz_gridvals_J, e_gridvals_J, pi_semiz_J, pi_e_J, ReturnFn, Parameters, DiscountFactorParamNames, ReturnFnParamNames, refslot, vfoptions);
+            else
+                [V, Policy, aprimeRefNew]=ValueFnIter_FHorz_TPath_SingleStep_SemiExo_e(V,n_d1,n_d2,n_a,n_z,n_semiz,n_e,N_j,d1_gridvals,d2_gridvals, a_grid, z_gridvals_J, semiz_gridvals_J, e_gridvals_J, pi_z_J, pi_semiz_J, pi_e_J, ReturnFn, Parameters, DiscountFactorParamNames, ReturnFnParamNames, refslot, vfoptions);
             end
             % The V input is next period value fn, the V output is this period.
 
             PolicyPath(:,:,:,:,:,T-ttr)=Policy;
             VPath(:,:,:,:,T-ttr)=V;
+            if userefpath || vfoptions.localsearchseed==1
+                if seedtofastOLG==1
+                    aprimeReferencePath(:,:,T-ttr)=reshape(permute(reshape(aprimeRefNew,[N_dref,N_a,N_bothz,N_e,N_j]),[1,2,5,3,4]),[N_dref,N_rest]); % (a,bothz,e,j) to the fastOLG (a,j,bothz,e)
+                else
+                    aprimeReferencePath(:,:,T-ttr)=reshape(aprimeRefNew,[N_dref,N_rest]);
+                end
+            end
         end
 
     else % transpathoptions.fastOLG==1
@@ -227,15 +278,23 @@ else % N_e>0
                 pi_semiz_J=transpathoptions.pi_semiz_J_T(:,:,:,:,T-ttr); % fastOLG: (j,semiz',semiz,d2), the j=N_j zero row already appended by the TPath setup
             end
 
-            if N_z==0
-                [V, Policy]=ValueFnIter_FHorz_TPath_SingleStep_fastOLG_SemiExo_noz_e(V,n_d1,n_d2,n_a,n_semiz,n_e,N_j,d1_gridvals,d2_gridvals, a_grid, semiz_gridvals_J, e_gridvals_J, pi_semiz_J, pi_e_J, ReturnFn, Parameters, DiscountFactorParamNames, ReturnFnParamNames, [], vfoptions);
+            if userefpath
+                refslot=double(aprimeReferencePathIn(:,:,T-ttr)); % CAST: uint16 arithmetic saturates
             else
-                [V, Policy]=ValueFnIter_FHorz_TPath_SingleStep_fastOLG_SemiExo_e(V,n_d1,n_d2,n_a,n_z,n_semiz,n_e,N_j,d1_gridvals,d2_gridvals, a_grid, z_gridvals_J, semiz_gridvals_J, e_gridvals_J, pi_z_J, pi_semiz_J, pi_e_J, ReturnFn, Parameters, DiscountFactorParamNames, ReturnFnParamNames, [], vfoptions);
+                refslot=[]; % the dispatchers then centre a forced restricted sweep on staying put
+            end
+            if N_z==0
+                [V, Policy, aprimeRefNew]=ValueFnIter_FHorz_TPath_SingleStep_fastOLG_SemiExo_noz_e(V,n_d1,n_d2,n_a,n_semiz,n_e,N_j,d1_gridvals,d2_gridvals, a_grid, semiz_gridvals_J, e_gridvals_J, pi_semiz_J, pi_e_J, ReturnFn, Parameters, DiscountFactorParamNames, ReturnFnParamNames, refslot, vfoptions);
+            else
+                [V, Policy, aprimeRefNew]=ValueFnIter_FHorz_TPath_SingleStep_fastOLG_SemiExo_e(V,n_d1,n_d2,n_a,n_z,n_semiz,n_e,N_j,d1_gridvals,d2_gridvals, a_grid, z_gridvals_J, semiz_gridvals_J, e_gridvals_J, pi_z_J, pi_semiz_J, pi_e_J, ReturnFn, Parameters, DiscountFactorParamNames, ReturnFnParamNames, refslot, vfoptions);
             end
             % The V input is next period value fn, the V output is this period.
 
             PolicyPath(:,:,:,:,:,T-ttr)=permute(reshape(Policy,[size(PolicyPath,1),N_a,N_j,N_bothz,N_e]),[1,2,4,5,3]); % fastOLG (a,j,bothz,e) to standard (a,bothz,e,j)
             VPath(:,:,:,:,T-ttr)=permute(reshape(V,[N_a,N_j,N_bothz,N_e]),[1,3,4,2]); % fastOLG (a,j)-by-bothz-by-e to standard (a,bothz,e,j)
+            if userefpath || vfoptions.localsearchseed==1
+                aprimeReferencePath(:,:,T-ttr)=reshape(aprimeRefNew,[N_dref,N_rest]); % in the fastOLG layout, (a,j,bothz,e)
+            end
         end
     end
 end
