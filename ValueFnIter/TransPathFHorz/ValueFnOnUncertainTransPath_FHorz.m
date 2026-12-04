@@ -104,6 +104,22 @@ PricePathNames=fieldnames(PricePathNodes);
 ParamPathNames=fieldnames(ParamPathNodes);
 nNodes=Tree.nNodes;
 
+%% _tminus1 of a price or ParamPath parameter in the ReturnFn or discount factor: not yet implemented on an uncertain path
+% Each segment is solved by ValueFnOnTransPath_Case1_FHorz, which would take the _tminus1 of the first period of every
+% segment from transpathoptions.initialvalues, rather than from the parent node. So refuse it.
+ReturnFnInputNames=getAnonymousFnInputNames(ReturnFn);
+if ischar(DiscountFactorParamNames)
+    tempDFnames={DiscountFactorParamNames};
+else
+    tempDFnames=DiscountFactorParamNames;
+end
+tempnames=[ReturnFnInputNames(:);tempDFnames(:)];
+for nn=1:length(tempnames)
+    if endsWith(tempnames{nn},'_tminus1') && any(strcmp(tempnames{nn}(1:end-8),[PricePathNames;ParamPathNames]))
+        error('ValueFnOnUncertainTransPath_FHorz: %s (a _tminus1 in the ReturnFn or discount factor) is not yet implemented on an uncertain transition path',tempnames{nn})
+    end
+end
+
 %% Discount factors read at the child (name_tplus1), and their product at each node
 if ischar(DiscountFactorParamNames)
     DiscountFactorParamNames={DiscountFactorParamNames};

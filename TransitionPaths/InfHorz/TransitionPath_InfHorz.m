@@ -851,6 +851,16 @@ transpathoptions=setupGEnewprice3_shooting(transpathoptions,GeneralEqmEqns,Price
 % A _tplus1 of a ParamPath parameter is only allowed in the discount factor, so only the value fn step
 % (Step1) needs it; it travels in transpathoptions so that the solvers between here and there do not change.
 transpathoptions.tplus1paramNames=tplus1paramNames;
+% Ludwig's W is built from stationary general eqm solves, which would read a _tminus1/_tplus1 in the ReturnFn or
+% discount factor as a fixed parameter rather than moving it with the price
+if transpathoptions.GEnewprice==1 && strcmp(transpathoptions.GEnewprice1.Jacobianmethod,'LudwigStationary')
+    VFnLagNames=[ReturnFnParamNames(:);DiscountFactorParamNames(:)];
+    for pp=1:length(VFnLagNames)
+        if (length(VFnLagNames{pp})>8 && strcmp(VFnLagNames{pp}(end-7:end),'_tminus1')) || (length(VFnLagNames{pp})>7 && strcmp(VFnLagNames{pp}(end-6:end),'_tplus1'))
+            error('transpathoptions.GEnewprice1.Jacobianmethod=''LudwigStationary'' cannot be used when the ReturnFn or discount factor uses _tminus1 or _tplus1 (found %s); use ''LudwigPath'' or ''FullJacobian'' instead',VFnLagNames{pp})
+        end
+    end
+end
 
 % Following lines remove transpathoptions.stockvars from tminus1priceNames, and update use_tminus1price if necessary
 if ~isempty(transpathoptions.stockvars)
