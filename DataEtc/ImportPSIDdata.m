@@ -48,8 +48,8 @@ function output1 = ImportPSIDdata(jobname,options)
 %   output1.(name).codebook: label, year, type ('id'|'categorical'|'continuous'), width,
 %                       codes (value-labelled values and labels), ranges (labelled
 %                       value ranges), specialcodes (values kept in place by 'randomize')
-%   The codebook is public PSID documentation (built from the .xml and the value labels in
-%   the _formats.sps), it contains no respondent data.
+%   The codebook is public PSID documentation (built from the .xml codebook: labels and the
+%   value labels in LIST_CODE), it contains no respondent data.
 %
 % To use this you must download your PSID data with 'xml' cookbook
 % and with the data for SPSS.
@@ -120,6 +120,16 @@ for ii=1:nPSIDvariables
         name=PSIDsummary.name{ii};
         PSIDdata.(name{:}).(strname)=temp;
     end
+    % The value labels: each CODE in LIST_CODE has a VALUE (a value, e.g. '0' or '9,999,999', or a range, e.g.
+    % '1 - 9,999,998') and a TEXT (its label). Used for the codebook. [The _formats.sps (list_code below) has no
+    % value labels for amounts such as incomes, and spells out ranges value by value, so the codebook uses these.]
+    thiscodes=thisvariable.getElementsByTagName('CODE');
+    xmlcodes=cell(thiscodes.getLength,2);
+    for cc=1:thiscodes.getLength
+        xmlcodes{cc,1}=strtrim(char(thiscodes.item(cc-1).getElementsByTagName('VALUE').item(0).getTextContent));
+        xmlcodes{cc,2}=strtrim(char(thiscodes.item(cc-1).getElementsByTagName('TEXT').item(0).getTextContent));
+    end
+    PSIDdata.(name{:}).xmlcodes=xmlcodes;
 end
 
 % list_codes are stored in the .xml, but I can't seem to get them out of
@@ -338,11 +348,11 @@ for ii=1:nPSIDvariables
     end
 end
 
-%% Codebook (public PSID documentation: built from the .xml label/year, the .sps widths, and the _formats.sps value labels)
+%% Codebook (public PSID documentation: built from the .xml label, year and value labels (LIST_CODE), and the .sps widths)
 disp(['Import of PSID data for jobname ', jobname, ' building the codebook'])
 % Variables whose label matches idpattern are 'id' variables (kept fixed by 'randomize')
-% (labels vary across waves, e.g. '1968 INTERVIEW NUMBER', '1970 INT #', '1969 INT NUMBER', '71 ID NO.', '1977 ID', '1990 INTERVEW NUMBER', 'FAMILY NUMBER', 'PERSON NUMBER 68')
-idpattern='(^|\W)(INT|INTERVIEW|INTERVEW)\W*(NUMBER|#|NO(\W|$))|(^|\W)ID(\W|$)|FAMILY NUMBER|PERSON NUMBER|SEQUENCE NUMBER|RELATION(SHIP)? TO (HEAD|REF)|RELEASE NUMBER';
+% (labels vary across waves, e.g. '1968 INTERVIEW NUMBER', '1970 INT #', '1969 INT NUMBER', '71 ID NO.', '1977 ID', '1990 INTERVEW NUMBER', 'FAMILY NUMBER', 'PERSON NUMBER 68', '1997 FAMILY IDENTIFIER', '2001 IW NUMBER')
+idpattern='(^|\W)(INT|IW|INTERVIEW|INTERVEW)\W*(NUMBER|#|NO(\W|$))|(^|\W)ID(\W|$)|IDENTIFIER|FAMILY NUMBER|PERSON NUMBER|SEQUENCE NUMBER|RELATION(SHIP)? TO (HEAD|REF)|RELEASE NUMBER';
 % Value labels matching missingpattern are special codes of categorical variables (for continuous variables every value-labelled code is a special code)
 missingpattern='(^|\W)INAP|(^|\W)DK(\W|$)|(^|\W)NA(\W|$)|REFUS|DON''T KNOW|DO NOT KNOW|WILD CODE|MISSING';
 ntype=zeros(1,3); % counts of id, categorical, continuous
@@ -355,21 +365,20 @@ for ii=1:nPSIDvariables
     rangelabels=cell(0,1);
     if isfield(PSIDdata.(name),'list_code')
         PSIDexplore.(name).list_code=PSIDdata.(name).list_code;
-        for cc=1:length(PSIDdata.(name).list_code)
-            tline=PSIDdata.(name).list_code{cc};
-            % A labelled range, e.g.  1 - 9308 "Actual number"
-            tok=regexp(tline,'^\s*(-?\d+\.?\d*)\s*-\s*(-?\d+\.?\d*)\s+(.*)$','tokens','once');
-            if ~isempty(tok)
-                ranges(end+1,:)=[str2double(tok{1}),str2double(tok{2})];
-                rangelabels{end+1,1}=strtrim(regexprep(strtrim(tok{3}),'^[''"]|[''"]$',''));
-            else
-                % A labelled value, e.g.  0 "Inap.: ..."
-                tok=regexp(tline,'^\s*(-?\d+\.?\d*)\s+(.*)$','tokens','once');
-                if ~isempty(tok)
-                    codevalues(end+1,1)=str2double(tok{1});
-                    codelabels{end+1,1}=strtrim(regexprep(strtrim(tok{2}),'^[''"]|[''"]$',''));
-                end
-            end
+    end
+    % Codes and ranges from the .xml codebook (thousands separators removed)
+    xmlcodes=PSIDdata.(name).xmlcodes;
+    for cc=1:size(xmlcodes,1)
+        thisvalue=strrep(xmlcodes{cc,1},',','');
+        % A labelled range, e.g. '1 - 9999998' (also negative, e.g. '-999999 - -1')
+        tok=regexp(thisvalue,'^(-?\d*\.?\d+)\s*-\s*(-?\d*\.?\d+)$','tokens','once');
+        if ~isempty(tok)
+            ranges(end+1,:)=[str2double(tok{1}),str2double(tok{2})];
+            rangelabels{end+1,1}=xmlcodes{cc,2};
+        elseif ~isempty(regexp(thisvalue,'^-?\d*\.?\d+$','once'))
+            % A labelled value, e.g. '0' (Inap.), '9999999' (top-code), '.00'
+            codevalues(end+1,1)=str2double(thisvalue);
+            codelabels{end+1,1}=xmlcodes{cc,2};
         end
     end
 
