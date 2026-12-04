@@ -20,23 +20,35 @@ function output1 = ImportPSIDdata(jobname,options)
 %   'id' variables (interview/family/ID numbers, person numbers, sequence numbers, relation to
 %      head/reference person, release numbers) are kept as they are, so the panel structure (who is in
 %      which family, which person-years exist) is the real one.
-%   Special codes (value-labelled codes, e.g. 0=Inap., 9999998/9999999=DK/NA, top-codes)
-%      are kept in their original positions.
-%   All other values are permuted across persons, separately for each variable (so
-%      cross-variable correlations and within-person persistence are destroyed).
-%   'continuous' variables are additionally jittered: each value is replaced by a
-%      uniform draw between its neighbouring order statistics (window of
-%      options.noisewindow*N observations either side), so exact real values (e.g. rare
-%      top incomes) do not appear. The jittered values stay within the real support.
+%   Every other variable is shuffled across persons, separately for each variable (so
+%      cross-variable correlations and within-person persistence are destroyed). The shuffle
+%      moves valid values and special codes (value-labelled codes, e.g. 0=Inap., 98/99=DK/NA,
+%      top-codes) alike, so no answer stays on its real person (many Inap. codes come from skip
+%      patterns, e.g. 'Inap.: not working for money now', so they are answers too). Blank cells stay.
+%      The shuffle is within groups of persons defined by the id variables of the variable's year:
+%      in a family unit that year or not (sequence number 1-20), and head / wife / other / not in
+%      the data (relation to head). Without those, by whether that year's interview number is
+%      valid; without that either, over all persons. So, e.g., a head present that year gets the
+%      income (or Inap./DK code) of another head present that year, and sample sizes after
+%      selecting present heads are realistic. The groups are in output1.randomizegroups.
+%   'continuous' variables are additionally jittered (valid values only; special codes are
+%      moved by the shuffle but never changed): each value is replaced by a
+%      uniform draw between two adjacent order statistics, at a rank drawn at random
+%      within options.noisewindow*N ranks of its own, so exact real values (e.g. rare
+%      top incomes) do not appear. The jittered values keep the shape of the real
+%      distribution, including the tails, and stay within the real min and max.
 %   Extra 'injected' persons are appended so that every value-labelled code of every
 %      variable appears at least once (including codes that do not occur in the real
 %      data). They copy the id variables of a random real person, but get a new (unique)
 %      person number. They are flagged by output1.isInjected.
 %   Results of 'randomize' are meaningless numbers; they only show that the code runs.
+%   Every call randomizes afresh (the random number generator gets its whole state from
+%   a secure random source, java.security.SecureRandom), and there is deliberately no
+%   seed option: anyone who knows the seed could undo the permutations. So 'randomize'
+%   gives different data every time; save the output if you want to reuse it.
 %
 % Optional:
-%   options.seed=1:          seed for the randomization (same seed gives the same data).
-%   options.noisewindow=0.01: jitter window as a fraction of the number of valid
+%   options.noisewindow=0.05: jitter window as a fraction of the number of valid
 %                            observations of each variable (0 means just permute).
 %   options.idvariables={}:  names of further variables to treat as 'id' (kept fixed).
 %
@@ -45,9 +57,11 @@ function output1 = ImportPSIDdata(jobname,options)
 %                       produced from the data, so randomized results cannot be
 %                       mistaken for real ones)
 %   output1.isInjected: 1-by-N logical, true for the injected persons ('rawdata': all false)
+%   output1.randomizegroups ('randomize' only): for each year (field 'y1990' etc.), group
+%                       (1-by-N, real persons) and basedon (the id variables that define it)
 %   output1.(name).codebook: label, year, type ('id'|'categorical'|'continuous'), width,
 %                       codes (value-labelled values and labels), ranges (labelled
-%                       value ranges), specialcodes (values kept in place by 'randomize')
+%                       value ranges), specialcodes (values 'randomize' never jitters)
 %   The codebook is public PSID documentation (built from the .xml codebook: labels and the
 %   value labels in LIST_CODE), it contains no respondent data.
 %
@@ -71,11 +85,11 @@ if nargin<2 || ~isstruct(options) || ~isfield(options,'datatype') || ~(ischar(op
     error("ImportPSIDdata: you must set options.datatype to either 'randomize' or 'rawdata' (there is no default)")
 end
 options.datatype=char(options.datatype);
-if ~isfield(options,'seed')
-    options.seed=1;
+if isfield(options,'seed')
+    error('ImportPSIDdata: there is no options.seed; randomize uses a fresh secure random state every call (a known seed would let anyone undo the randomization)')
 end
 if ~isfield(options,'noisewindow')
-    options.noisewindow=0.01;
+    options.noisewindow=0.05;
 end
 if ~isfield(options,'idvariables')
     options.idvariables={};
@@ -421,7 +435,16 @@ PSIDexplore.datatype=options.datatype;
 PSIDexplore.isInjected=false(1,nPSIDhouseholds);
 if strcmp(options.datatype,'randomize')
     disp(['Import of PSID data for jobname ', jobname, ' randomizing the data'])
-    randstream=RandStream('mt19937ar','Seed',options.seed); % own stream, does not touch the global rng
+    % Own stream (does not touch the global rng). Its whole state (624 words) comes from a secure random
+    % source, so it cannot be reproduced or brute-forced (a 32-bit seed could be). Never printed or stored.
+    securerandom=java.security.SecureRandom();
+    mtstate=zeros(624,1,'uint32');
+    for kk=1:624
+        mtstate(kk)=typecast(int32(securerandom.nextInt()),'uint32');
+    end
+    randstream=RandStream('mt19937ar');
+    randstream.State=[mtstate;uint32(624)]; % last element is the position in the state (624: regenerate before the next draw)
+    clear securerandom mtstate
 
     % Number of injected persons: enough that every value-labelled code of every non-id variable appears once
     nInject=0;
@@ -432,6 +455,74 @@ if strcmp(options.datatype,'randomize')
         end
     end
     donors=randi(randstream,nPSIDhouseholds,1,nInject); % injected persons copy the id variables of these real persons
+
+    % Groups for the shuffle, for each year, from that year's id variables (which randomize keeps as they are)
+    idinfo=struct();
+    for ii=1:nPSIDvariables
+        name=PSIDsummary.name{ii};
+        name=name{:};
+        cb=PSIDexplore.(name).codebook;
+        if strcmp(cb.type,'id') && ~isempty(regexp(strtrim(cb.year),'^\d{4}$','once'))
+            yf=['y',strtrim(cb.year)];
+            if ~isfield(idinfo,yf)
+                idinfo.(yf)=struct('seq','','rel','','int','');
+            end
+            idlabel=upper(cb.label);
+            if ~isempty(regexp(idlabel,'SEQUENCE NUMBER','once'))
+                if isempty(idinfo.(yf).seq)
+                    idinfo.(yf).seq=name;
+                end
+            elseif ~isempty(regexp(idlabel,'RELATION(SHIP)? TO (HEAD|REF)','once'))
+                if isempty(idinfo.(yf).rel)
+                    idinfo.(yf).rel=name;
+                end
+            elseif ~isempty(regexp(idlabel,'(^|\W)(INT|IW|INTERVIEW|INTERVEW)\W*(NUMBER|#|NO(\W|$))|(^|\W)ID(\W|$)|IDENTIFIER|FAMILY NUMBER','once'))
+                if isempty(idinfo.(yf).int)
+                    idinfo.(yf).int=name;
+                end
+            end
+        end
+    end
+    randomizegroups=struct();
+    yearfields=fieldnames(idinfo);
+    nyearsby=zeros(1,3); % years grouped by: sequence number and/or relation to head; interview number only; nothing
+    for yy=1:numel(yearfields)
+        yf=yearfields{yy};
+        grp=ones(1,nPSIDhouseholds);
+        basedon={};
+        if ~isempty(idinfo.(yf).seq)
+            % sequence number 1-20: in a family unit this year (0: not in the data; 51-59 institution; 71-80 moved out; 81-89 died)
+            seqvalue=PSIDexplore.(idinfo.(yf).seq).value2(1:nPSIDhouseholds);
+            grp=grp+(seqvalue>=1 & seqvalue<=20);
+            basedon{end+1}=idinfo.(yf).seq;
+        end
+        if ~isempty(idinfo.(yf).rel)
+            % relation to head/reference person: 1 or 10 head; 2, 20, 22, 88, 90, 92 wife/spouse/partner; 0 or blank not in the data
+            % (the exact codes only matter for how fine the groups are, not for correctness)
+            relvalue=PSIDexplore.(idinfo.(yf).rel).value2(1:nPSIDhouseholds);
+            role=3*ones(1,nPSIDhouseholds);
+            role(ismember(relvalue,[1,10]))=1;
+            role(ismember(relvalue,[2,20,22,88,90,92]))=2;
+            role(isnan(relvalue) | relvalue==0)=4;
+            grp=(grp-1)*4+role;
+            basedon{end+1}=idinfo.(yf).rel;
+        end
+        if isempty(basedon) && ~isempty(idinfo.(yf).int)
+            % interview number of the year: valid (nonzero) if in the data that year
+            intvalue=PSIDexplore.(idinfo.(yf).int).value2(1:nPSIDhouseholds);
+            grp=grp+(~isnan(intvalue) & intvalue~=0);
+            basedon{end+1}=idinfo.(yf).int;
+            nyearsby(2)=nyearsby(2)+1;
+        elseif isempty(basedon)
+            nyearsby(3)=nyearsby(3)+1;
+        else
+            nyearsby(1)=nyearsby(1)+1;
+        end
+        [~,~,grp]=unique(grp); % number the groups 1,2,...
+        randomizegroups.(yf)=struct('group',uint8(grp(:)'),'basedon',{basedon});
+    end
+    clear idinfo seqvalue relvalue intvalue role grp
+    fprintf('ImportPSIDdata: randomize shuffles within groups; years with groups from sequence number/relation to head: %i, from interview number only: %i, no grouping: %i (variables of years without id variables: no grouping) \n',nyearsby(1),nyearsby(2),nyearsby(3))
 
     for ii=1:nPSIDvariables
         name=PSIDsummary.name{ii};
@@ -451,17 +542,35 @@ if strcmp(options.datatype,'randomize')
                 end
             end
         else
-            % Permute the valid (non-special, non-NaN) values across persons; special codes stay in place
+            % Shuffle every non-blank cell (valid values and special codes alike) within the groups of the variable's year
+            yf=['y',strtrim(cb.year)];
+            if isfield(randomizegroups,yf)
+                grp=randomizegroups.(yf).group;
+            else
+                grp=ones(1,nPSIDhouseholds,'uint8');
+            end
+            for gg=1:max(grp)
+                shufflepos=find(grp==gg & ~isnan(x));
+                shufflefrom=shufflepos(randperm(randstream,numel(shufflepos)));
+                x(shufflepos)=x(shufflefrom);
+                xstr(shufflepos)=xstr(shufflefrom);
+            end
+            % Valid (non-special) values, to be jittered
             validpos=find(~isnan(x) & ~ismember(x,cb.specialcodes));
             nvalid=length(validpos);
-            x(validpos)=x(validpos(randperm(randstream,nvalid)));
             if strcmp(cb.type,'continuous') && options.noisewindow>0 && nvalid>1
-                % Jitter: replace each value by a uniform draw between its neighbouring order statistics
+                % Jitter: the value of rank i is replaced by a uniform draw from the gap between adjacent order
+                % statistics [xsorted(j),xsorted(j+1)], j=1,...,ngaps=nvalid-1, where j is i plus a uniform offset
+                % in -hh,...,hh, reflected back at the ends. Reflection makes the choice of gap symmetric between i
+                % and j, so every gap gets one value in expectation: the jittered data keep the shape of the real
+                % distribution, including its tails, and stay within the real min and max.
                 [xsorted,sortind]=sort(x(validpos));
-                hh=max(1,round(options.noisewindow*nvalid));
-                xlow=xsorted(max((1:nvalid)-hh,1));
-                xhigh=xsorted(min((1:nvalid)+hh,nvalid));
-                xnew=xlow+rand(randstream,1,nvalid).*(xhigh-xlow);
+                ngaps=nvalid-1;
+                hh=min(max(1,round(options.noisewindow*nvalid)),ngaps); % hh<=ngaps, so one reflection suffices
+                jj=min(1:nvalid,ngaps)+floor(rand(randstream,1,nvalid)*(2*hh+1))-hh;
+                jj(jj<1)=1-jj(jj<1);
+                jj(jj>ngaps)=2*ngaps+1-jj(jj>ngaps);
+                xnew=xsorted(jj)+rand(randstream,1,nvalid).*(xsorted(jj+1)-xsorted(jj));
                 if all(xsorted==round(xsorted))
                     xnew=round(xnew);
                 end
@@ -499,7 +608,9 @@ if strcmp(options.datatype,'randomize')
         PSIDexplore.(name).value=[xstr,xstrinj];
     end
     PSIDexplore.isInjected=[false(1,nPSIDhouseholds),true(1,nInject)];
-    fprintf('ImportPSIDdata: randomized data (seed %i), %i injected persons appended (flagged by isInjected) \n',options.seed,nInject)
+    PSIDexplore.randomizegroups=randomizegroups;
+    clear randstream
+    fprintf('ImportPSIDdata: randomized data, %i injected persons appended (flagged by isInjected) \n',nInject)
 end
 
 %%
