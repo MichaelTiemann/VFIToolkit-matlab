@@ -39,6 +39,22 @@ for ii=1:N_i
         transpathoptions_temp.verbose=0;
         transpathoptions_temp.verboseparams=0;
     end
+    % Initial values for _tminus1 can differ by ptype: as a structure (by ptype name), or a vector of length N_i
+    if exist('transpathoptions','var') && isfield(transpathoptions,'initialvalues')
+        transpathoptions_temp.initialvalues=transpathoptions.initialvalues;
+        ivnames=fieldnames(transpathoptions.initialvalues);
+        for nn=1:length(ivnames)
+            temp=transpathoptions.initialvalues.(ivnames{nn});
+            if isstruct(temp)
+                if ~isfield(temp,iistr)
+                    error('transpathoptions.initialvalues.%s is a structure, so it must have a field for every permanent type (it has none for %s)',ivnames{nn},iistr)
+                end
+                transpathoptions_temp.initialvalues.(ivnames{nn})=temp.(iistr);
+            elseif numel(temp)==N_i && N_i>1
+                transpathoptions_temp.initialvalues.(ivnames{nn})=temp(ii);
+            end
+        end
+    end
 
     % First set up vfoptions
     if exist('vfoptions','var')

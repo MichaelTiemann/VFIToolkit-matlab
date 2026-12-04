@@ -501,6 +501,16 @@ for ii=1:PTypeStructure.N_i
     %% Implement new way of handling ReturnFn inputs
     ReturnFnParamNames=ReturnFnParamNamesFn(PTypeStructure.(iistr).ReturnFn,PTypeStructure.(iistr).n_d,PTypeStructure.(iistr).n_a,PTypeStructure.(iistr).n_z,PTypeStructure.(iistr).N_j,PTypeStructure.(iistr).vfoptions,Parameters);
     PTypeStructure.(iistr).ReturnFnParamNames=ReturnFnParamNames;
+    % _tminus1/_tplus1 of a price or ParamPath parameter in the ReturnFn or discount factor is not yet implemented for MixHorz
+    % (its value fn steps are not given the names, so they would be read as fixed parameters)
+    VFnLagNames=[ReturnFnParamNames(:); PTypeStructure.(iistr).DiscountFactorParamNames(:)];
+    for pp=1:length(VFnLagNames)
+        if length(VFnLagNames{pp})>8 && strcmp(VFnLagNames{pp}(end-7:end),'_tminus1') && any(strcmp(VFnLagNames{pp}(1:end-8),[PricePathNames(:);ParamPathNames(:)]))
+            error('The ReturnFn or discount factor of permanent type %s uses %s, but _tminus1/_tplus1 in the ReturnFn or discount factor is not yet implemented for MixHorz transition paths',iistr,VFnLagNames{pp})
+        elseif length(VFnLagNames{pp})>7 && strcmp(VFnLagNames{pp}(end-6:end),'_tplus1') && any(strcmp(VFnLagNames{pp}(1:end-7),[PricePathNames(:);ParamPathNames(:)]))
+            error('The ReturnFn or discount factor of permanent type %s uses %s, but _tminus1/_tplus1 in the ReturnFn or discount factor is not yet implemented for MixHorz transition paths',iistr,VFnLagNames{pp})
+        end
+    end
 
 
     %% Figure out which functions are actually relevant to the present PType. And then change to FnsToEvaluate as cell so that it is not being recomputed all the time
@@ -889,7 +899,7 @@ if ~isempty(transpathoptions.stockvars)
         end
     end
     if isempty(tminus1priceNames)
-        use_tminus1params=0;
+        use_tminus1price=0; % (was use_tminus1params=0, which switched off a lagged ParamPath parameter instead)
     end
 else
     use_stockvars=0;

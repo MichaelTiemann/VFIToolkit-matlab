@@ -191,6 +191,21 @@ for ii=1:N_i
         end
     end
 
+    % _tminus1/_tplus1 of a price or ParamPath parameter in the ReturnFn or discount factor is not yet implemented for MixHorz
+    % (the initial values are not split by ptype here, so the per-ptype commands below would be handed the wrong ones)
+    if ischar(DiscountFactorParamNames_temp)
+        VFnLagNames=[reshape(getAnonymousFnInputNames(ReturnFn_temp),[],1); {DiscountFactorParamNames_temp}];
+    else
+        VFnLagNames=[reshape(getAnonymousFnInputNames(ReturnFn_temp),[],1); DiscountFactorParamNames_temp(:)];
+    end
+    for pp=1:length(VFnLagNames)
+        if length(VFnLagNames{pp})>8 && strcmp(VFnLagNames{pp}(end-7:end),'_tminus1') && any(strcmp(VFnLagNames{pp}(1:end-8),[PricePathNames(:);ParamPathNames(:)]))
+            error('The ReturnFn or discount factor of permanent type %s uses %s, but _tminus1/_tplus1 in the ReturnFn or discount factor is not yet implemented for MixHorz transition paths',iistr,VFnLagNames{pp})
+        elseif length(VFnLagNames{pp})>7 && strcmp(VFnLagNames{pp}(end-6:end),'_tplus1') && any(strcmp(VFnLagNames{pp}(1:end-7),[PricePathNames(:);ParamPathNames(:)]))
+            error('The ReturnFn or discount factor of permanent type %s uses %s, but _tminus1/_tplus1 in the ReturnFn or discount factor is not yet implemented for MixHorz transition paths',iistr,VFnLagNames{pp})
+        end
+    end
+
     if isfinite(N_j_temp)
         [VPath_ii,PolicyPath_ii]=ValueFnOnTransPath_Case1_FHorz(PricePath_temp, ParamPath_temp, T, V_final_temp, Policy_final_temp, Parameters_temp, n_d_temp, n_a_temp, n_z_temp, N_j_temp, d_grid_temp, a_grid_temp,z_grid_temp,pi_z_temp, DiscountFactorParamNames_temp, ReturnFn_temp, transpathoptions_temp, vfoptions_temp);
     else
