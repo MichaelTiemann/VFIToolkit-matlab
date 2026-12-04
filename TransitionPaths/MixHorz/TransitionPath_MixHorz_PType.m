@@ -583,11 +583,15 @@ for ii=1:PTypeStructure.N_i
     end
 
     %% Organise V_final and AgentDist_initial
+    % The sizes of this ptype (the code below was written with them as plain variables)
+    N_a=PTypeStructure.(iistr).N_a;
+    N_z=PTypeStructure.(iistr).N_z;
+    N_e=PTypeStructure.(iistr).N_e;
     % Reshape V_final
     N_j_temp=PTypeStructure.(iistr).N_j;
     if ~isfinite(N_j_temp)
         % If no z, then N_z=1 here
-        V_final.(iistr)=reshape(V_final.(iistr),[N_a,N_z]);
+        V_final.(iistr)=reshape(V_final.(iistr),[N_a,max(N_z,1)]);
     else
         if N_z==0
             if N_e==0
@@ -666,7 +670,7 @@ for ii=1:PTypeStructure.N_i
             if all(size(AgeWeights_ii)==[N_j_temp,1])
                 % Does not depend on transition path period
                 PTypeStructure.(iistr).AgeWeights_T=gather(AgeWeights_ii.*ones(1,T));
-            elseif all(size(AgeWeights)==[1,N_j_temp])
+            elseif all(size(AgeWeights_ii)==[1,N_j_temp])
                 % Does not depend on transition path period
                 PTypeStructure.(iistr).AgeWeights_T=gather(AgeWeights_ii'.*ones(1,T));
             else
@@ -729,7 +733,11 @@ for ii=1:PTypeStructure.N_i
 
         % Check ParamPath to see if the AgeWeights vary over the transition
         % (and overwrite PTypeStructure.(iistr).AgeWeights_T if it does)
-        temp=strcmp(ParamPathNames,AgeWeightsParamNames.(iistr){1});
+        if isstruct(AgeWeightsParamNames)
+            temp=strcmp(ParamPathNames,AgeWeightsParamNames.(iistr){1});
+        else
+            temp=strcmp(ParamPathNames,AgeWeightsParamNames{1});
+        end
         if any(temp)
             transpathoptions.ageweightstrivial=0; % AgeWeights vary over the transition
             [~,kk]=max(temp); % Get index for the AgeWeightsParamNames{1} in ParamPathNames
