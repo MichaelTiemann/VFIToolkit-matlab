@@ -7,6 +7,9 @@ function [V,Policy]=ValueFnIter_FHorz_ExpAssetSemiExo(n_d1,n_d2,n_d3,n_a1,n_a2,n
 if vfoptions.parallel~=2
     error('Can only use experience asset with parallel=2 (gpu)')
 end
+if ~isfield(vfoptions,'vectorized')
+    vfoptions.vectorized=0;
+end
 
 if isfield(vfoptions,'aprimeFn')
     aprimeFn=vfoptions.aprimeFn;

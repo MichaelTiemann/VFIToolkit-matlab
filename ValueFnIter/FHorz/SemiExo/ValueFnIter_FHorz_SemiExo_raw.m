@@ -15,11 +15,28 @@ V=zeros(N_a,N_semiz*N_z,N_j,'gpuArray');
 % For semiz it turns out to be easier to go straight to constructing policy that stores d,d2,aprime seperately
 Policy3=zeros(3,N_a,N_semiz*N_z,N_j,'gpuArray');
 
+use_vec_broadcast = isfield(vfoptions,'vectorized') && (vfoptions.vectorized==1);
+if use_vec_broadcast
+    ReturnFn_Direct = unwrap_passthrough_fn_local(ReturnFn);
+end
+
 %%
 d_gridvals=[repmat(d1_gridvals,N_d2,1),repelem(d2_gridvals,N_d1,1)];
 
 special_n_d=[n_d1,ones(1,length(n_d2))];
 d12_gridvals=permute(reshape(d_gridvals,[N_d1,N_d2,length(n_d1)+length(n_d2)]),[1,3,2]); % version to use when looping over d2
+
+if use_vec_broadcast
+    l_a          = length(n_a);
+    aprime_cells = cell(1, l_a);
+    a_cells      = cell(1, l_a);
+    a_cum        = [0, cumsum(n_a(:)')];
+    for ii=1:l_a
+        a_sub            = a_grid(a_cum(ii)+1 : a_cum(ii+1));
+        aprime_cells{ii} = shiftdim(a_sub(:), -ii);
+        a_cells{ii}      = shiftdim(a_sub(:), -(l_a + ii));
+    end
+end
 
 if vfoptions.lowmemory==1
     special_n_z=ones(1,length(n_z));
@@ -42,7 +59,11 @@ ReturnFnParamsCell=CreateCellFromParams(Parameters, ReturnFnParamNames,N_j);
 if ~isfield(vfoptions,'V_Jplus1')
     if vfoptions.lowmemory==0
 
-        ReturnMatrix=CreateReturnFnMatrix_Disc(ReturnFn, n_d, n_a, n_bothz, d_gridvals, a_grid, bothz_gridvals_J(:,:,N_j), ReturnFnParamsCell,0);
+        if use_vec_broadcast
+            ReturnMatrix=eval_returnfn_semiexo_vec_local(ReturnFn_Direct, d_gridvals, aprime_cells, a_cells, bothz_gridvals_J(:,:,N_j), ReturnFnParamsCell, N_d, n_a, N_a, N_bothz, 0);
+        else
+            ReturnMatrix=CreateReturnFnMatrix_Disc(ReturnFn, n_d, n_a, n_bothz, d_gridvals, a_grid, bothz_gridvals_J(:,:,N_j), ReturnFnParamsCell,0);
+        end
         % Calc the max and it's index
         [Vtemp,maxindex]=max(ReturnMatrix,[],1);
         V(:,:,N_j)=Vtemp;
@@ -56,7 +77,11 @@ if ~isfield(vfoptions,'V_Jplus1')
         for z_c=1:N_z
             semizblock=(z_c-1)*N_semiz+(1:1:N_semiz);
             z_valblock=bothz_gridvals_J(semizblock,:,N_j);
-            ReturnMatrix_z=CreateReturnFnMatrix_Disc(ReturnFn, n_d, n_a, [n_semiz,special_n_z], d_gridvals, a_grid, z_valblock, ReturnFnParamsCell,0);
+            if use_vec_broadcast
+                ReturnMatrix_z=eval_returnfn_semiexo_vec_local(ReturnFn_Direct, d_gridvals, aprime_cells, a_cells, z_valblock, ReturnFnParamsCell, N_d, n_a, N_a, N_semiz, 0);
+            else
+                ReturnMatrix_z=CreateReturnFnMatrix_Disc(ReturnFn, n_d, n_a, [n_semiz,special_n_z], d_gridvals, a_grid, z_valblock, ReturnFnParamsCell,0);
+            end
             % Calc the max and it's index
             [Vtemp,maxindex]=max(ReturnMatrix_z,[],1);
             V(:,semizblock,N_j)=Vtemp;
@@ -70,7 +95,11 @@ if ~isfield(vfoptions,'V_Jplus1')
 
         for z_c=1:N_bothz
             z_val=bothz_gridvals_J(z_c,:,N_j);
-            ReturnMatrix_z=CreateReturnFnMatrix_Disc(ReturnFn, n_d, n_a, special_n_bothz, d_gridvals, a_grid, z_val, ReturnFnParamsCell,0);
+            if use_vec_broadcast
+                ReturnMatrix_z=eval_returnfn_semiexo_vec_local(ReturnFn_Direct, d_gridvals, aprime_cells, a_cells, z_val, ReturnFnParamsCell, N_d, n_a, N_a, 1, 0);
+            else
+                ReturnMatrix_z=CreateReturnFnMatrix_Disc(ReturnFn, n_d, n_a, special_n_bothz, d_gridvals, a_grid, z_val, ReturnFnParamsCell,0);
+            end
             % Calc the max and it's index
             [Vtemp,maxindex]=max(ReturnMatrix_z,[],1);
             V(:,z_c,N_j)=Vtemp;
@@ -93,20 +122,25 @@ else
             d12c_gridvals=d12_gridvals(:,:,d2_c);
             pi_bothz=kron(pi_z_J(:,:,N_j), pi_semiz_J(:,:,d2_c,N_j)); % reverse order
 
-            ReturnMatrix_d2=CreateReturnFnMatrix_Disc(ReturnFn, special_n_d, n_a, n_bothz, d12c_gridvals, a_grid, bothz_gridvals_J(:,:,N_j), ReturnFnParamsCell,0);
-            % (d,aprime,a,z)
-
             EV_d2inf=(EV==-Inf);
             EV_d2=EV;
             EV_d2(EV_d2inf)=-1e250; % stop -Inf*0 -> NaN inside the product
             EV_d2=EV_d2*pi_bothz';
             EV_d2(EV_d2inf*(pi_bothz'>0)>0)=-Inf; % exact -Inf restoration
-            EV_d2=reshape(EV_d2,[N_a,1,N_bothz]);
 
-            entireRHS=ReturnMatrix_d2+DiscountFactorParamsVec*repelem(EV_d2,N_d1,1);
-
-            % Calc the max and it's index
-            [Vtemp,maxindex]=max(entireRHS,[],1);
+            if use_vec_broadcast
+                ReturnMatrix_d2=eval_returnfn_semiexo_vec_local(ReturnFn_Direct, d12c_gridvals, aprime_cells, a_cells, bothz_gridvals_J(:,:,N_j), ReturnFnParamsCell, N_d1, n_a, N_a, N_bothz, 1);
+                entireRHS=ReturnMatrix_d2+DiscountFactorParamsVec*reshape(EV_d2,[1,N_a,1,N_bothz]);
+                % Calc the max and it's index
+                [Vtemp,maxindex]=max(reshape(entireRHS,[N_d1*N_a,N_a,N_bothz]),[],1);
+            else
+                ReturnMatrix_d2=CreateReturnFnMatrix_Disc(ReturnFn, special_n_d, n_a, n_bothz, d12c_gridvals, a_grid, bothz_gridvals_J(:,:,N_j), ReturnFnParamsCell,0);
+                % (d,aprime,a,z)
+                EV_d2=reshape(EV_d2,[N_a,1,N_bothz]);
+                entireRHS=ReturnMatrix_d2+DiscountFactorParamsVec*repelem(EV_d2,N_d1,1);
+                % Calc the max and it's index
+                [Vtemp,maxindex]=max(entireRHS,[],1);
+            end
 
             V_ford2_jj(:,:,d2_c)=shiftdim(Vtemp,1);
             Policy_ford2_jj(:,:,d2_c)=shiftdim(maxindex,1);
@@ -128,7 +162,6 @@ else
             for z_c=1:N_z
                 semizblock=(z_c-1)*N_semiz+(1:1:N_semiz);
                 z_valblock=bothz_gridvals_J(semizblock,:,N_j);
-                ReturnMatrix_d2z=CreateReturnFnMatrix_Disc(ReturnFn, special_n_d, n_a, [n_semiz,special_n_z], d12c_gridvals, a_grid, z_valblock, ReturnFnParamsCell,0);
 
                 % Calc the condl expectation term (except beta): loop z, vectorize over semiz
                 EVinf=(EV==-Inf);
@@ -136,12 +169,19 @@ else
                 EV_d2z(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
                 EV_d2z=EV_d2z*pi_bothz(semizblock,:)';
                 EV_d2z(EVinf*(pi_bothz(semizblock,:)'>0)>0)=-Inf; % exact -Inf restoration
-                EV_d2z=reshape(EV_d2z,[N_a,1,N_semiz]); % [N_a, 1, N_semiz]
 
-                entireRHS_z=ReturnMatrix_d2z+DiscountFactorParamsVec*repelem(EV_d2z,N_d1,1);
-
-                % Calc the max and it's index
-                [Vtemp,maxindex]=max(entireRHS_z,[],1);
+                if use_vec_broadcast
+                    ReturnMatrix_d2z=eval_returnfn_semiexo_vec_local(ReturnFn_Direct, d12c_gridvals, aprime_cells, a_cells, z_valblock, ReturnFnParamsCell, N_d1, n_a, N_a, N_semiz, 1);
+                    entireRHS_z=ReturnMatrix_d2z+DiscountFactorParamsVec*reshape(EV_d2z,[1,N_a,1,N_semiz]);
+                    % Calc the max and it's index
+                    [Vtemp,maxindex]=max(reshape(entireRHS_z,[N_d1*N_a,N_a,N_semiz]),[],1);
+                else
+                    ReturnMatrix_d2z=CreateReturnFnMatrix_Disc(ReturnFn, special_n_d, n_a, [n_semiz,special_n_z], d12c_gridvals, a_grid, z_valblock, ReturnFnParamsCell,0);
+                    EV_d2z=reshape(EV_d2z,[N_a,1,N_semiz]); % [N_a, 1, N_semiz]
+                    entireRHS_z=ReturnMatrix_d2z+DiscountFactorParamsVec*repelem(EV_d2z,N_d1,1);
+                    % Calc the max and it's index
+                    [Vtemp,maxindex]=max(entireRHS_z,[],1);
+                end
                 V_ford2_jj(:,semizblock,d2_c)=shiftdim(Vtemp,1);
                 Policy_ford2_jj(:,semizblock,d2_c)=shiftdim(maxindex,1);
             end
@@ -162,18 +202,24 @@ else
 
             for z_c=1:N_bothz
                 z_val=bothz_gridvals_J(z_c,:,N_j);
-                ReturnMatrix_d2z=CreateReturnFnMatrix_Disc(ReturnFn, special_n_d, n_a, special_n_bothz, d12c_gridvals, a_grid, z_val, ReturnFnParamsCell,0);
 
                 % Calc the condl expectation term (except beta), which depends on z but not on control variables
                 EV_d2z=EV.*shiftdim(pi_bothz(z_c,:)',-1);
                 EV_d2z(isnan(EV_d2z))=0; % multiplications of -Inf with 0 gives NaN, this replaces them with zeros (as the zeros come from the transition probabilities)
                 EV_d2z=sum(EV_d2z,2);
 
-                entireEV_z=kron(EV_d2z,ones(N_d1,1));
-                entireRHS_z=ReturnMatrix_d2z+DiscountFactorParamsVec*entireEV_z; %*ones(1,N_a,1);
-
-                % Calc the max and it's index
-                [Vtemp,maxindex]=max(entireRHS_z,[],1);
+                if use_vec_broadcast
+                    ReturnMatrix_d2z=eval_returnfn_semiexo_vec_local(ReturnFn_Direct, d12c_gridvals, aprime_cells, a_cells, z_val, ReturnFnParamsCell, N_d1, n_a, N_a, 1, 1);
+                    entireRHS_z=ReturnMatrix_d2z+DiscountFactorParamsVec*reshape(EV_d2z,[1,N_a,1]);
+                    % Calc the max and it's index
+                    [Vtemp,maxindex]=max(reshape(entireRHS_z,[N_d1*N_a,N_a]),[],1);
+                else
+                    ReturnMatrix_d2z=CreateReturnFnMatrix_Disc(ReturnFn, special_n_d, n_a, special_n_bothz, d12c_gridvals, a_grid, z_val, ReturnFnParamsCell,0);
+                    entireEV_z=kron(EV_d2z,ones(N_d1,1));
+                    entireRHS_z=ReturnMatrix_d2z+DiscountFactorParamsVec*entireEV_z; %*ones(1,N_a,1);
+                    % Calc the max and it's index
+                    [Vtemp,maxindex]=max(entireRHS_z,[],1);
+                end
                 V_ford2_jj(:,z_c,d2_c)=Vtemp;
                 Policy_ford2_jj(:,z_c,d2_c)=maxindex;
             end
@@ -211,19 +257,24 @@ for reverse_j=1:N_j-1
             d12c_gridvals=d12_gridvals(:,:,d2_c);
             pi_bothz=kron(pi_z_J(:,:,jj),pi_semiz_J(:,:,d2_c,jj)); % reverse order
 
-            ReturnMatrix_d2=CreateReturnFnMatrix_Disc(ReturnFn, special_n_d, n_a, n_bothz, d12c_gridvals, a_grid, bothz_gridvals_J(:,:,jj), ReturnFnParamsCell,0);
-
             EV_d2inf=(EV==-Inf);
             EV_d2=EV;
             EV_d2(EV_d2inf)=-1e250; % stop -Inf*0 -> NaN inside the product
             EV_d2=EV_d2*pi_bothz';
             EV_d2(EV_d2inf*(pi_bothz'>0)>0)=-Inf; % exact -Inf restoration
-            EV_d2=reshape(EV_d2,[N_a,1,N_bothz]);
 
-            entireRHS=ReturnMatrix_d2+DiscountFactorParamsVec*repelem(EV_d2,N_d1,1,1); %repelem(EV,N_d1,N_a,1); but the N_a autofills
-
-            % Calc the max and it's index
-            [Vtemp,maxindex]=max(entireRHS,[],1);
+            if use_vec_broadcast
+                ReturnMatrix_d2=eval_returnfn_semiexo_vec_local(ReturnFn_Direct, d12c_gridvals, aprime_cells, a_cells, bothz_gridvals_J(:,:,jj), ReturnFnParamsCell, N_d1, n_a, N_a, N_bothz, 1);
+                entireRHS=ReturnMatrix_d2+DiscountFactorParamsVec*reshape(EV_d2,[1,N_a,1,N_bothz]);
+                % Calc the max and it's index
+                [Vtemp,maxindex]=max(reshape(entireRHS,[N_d1*N_a,N_a,N_bothz]),[],1);
+            else
+                ReturnMatrix_d2=CreateReturnFnMatrix_Disc(ReturnFn, special_n_d, n_a, n_bothz, d12c_gridvals, a_grid, bothz_gridvals_J(:,:,jj), ReturnFnParamsCell,0);
+                EV_d2=reshape(EV_d2,[N_a,1,N_bothz]);
+                entireRHS=ReturnMatrix_d2+DiscountFactorParamsVec*repelem(EV_d2,N_d1,1,1); %repelem(EV,N_d1,N_a,1); but the N_a autofills
+                % Calc the max and it's index
+                [Vtemp,maxindex]=max(entireRHS,[],1);
+            end
 
             V_ford2_jj(:,:,d2_c)=shiftdim(Vtemp,1);
             Policy_ford2_jj(:,:,d2_c)=shiftdim(maxindex,1);
@@ -246,7 +297,6 @@ for reverse_j=1:N_j-1
             for z_c=1:N_z
                 semizblock=(z_c-1)*N_semiz+(1:1:N_semiz);
                 z_valblock=bothz_gridvals_J(semizblock,:,jj);
-                ReturnMatrix_d2z=CreateReturnFnMatrix_Disc(ReturnFn, special_n_d, n_a, [n_semiz,special_n_z], d12c_gridvals, a_grid, z_valblock, ReturnFnParamsCell,0);
 
                 % Calc the condl expectation term (except beta): loop z, vectorize over semiz
                 EVinf=(EV==-Inf);
@@ -254,12 +304,19 @@ for reverse_j=1:N_j-1
                 EV_d2z(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
                 EV_d2z=EV_d2z*pi_bothz(semizblock,:)';
                 EV_d2z(EVinf*(pi_bothz(semizblock,:)'>0)>0)=-Inf; % exact -Inf restoration
-                EV_d2z=reshape(EV_d2z,[N_a,1,N_semiz]); % [N_a, 1, N_semiz]
 
-                entireRHS_z=ReturnMatrix_d2z+DiscountFactorParamsVec*repelem(EV_d2z,N_d1,1);
-
-                % Calc the max and it's index
-                [Vtemp,maxindex]=max(entireRHS_z,[],1);
+                if use_vec_broadcast
+                    ReturnMatrix_d2z=eval_returnfn_semiexo_vec_local(ReturnFn_Direct, d12c_gridvals, aprime_cells, a_cells, z_valblock, ReturnFnParamsCell, N_d1, n_a, N_a, N_semiz, 1);
+                    entireRHS_z=ReturnMatrix_d2z+DiscountFactorParamsVec*reshape(EV_d2z,[1,N_a,1,N_semiz]);
+                    % Calc the max and it's index
+                    [Vtemp,maxindex]=max(reshape(entireRHS_z,[N_d1*N_a,N_a,N_semiz]),[],1);
+                else
+                    ReturnMatrix_d2z=CreateReturnFnMatrix_Disc(ReturnFn, special_n_d, n_a, [n_semiz,special_n_z], d12c_gridvals, a_grid, z_valblock, ReturnFnParamsCell,0);
+                    EV_d2z=reshape(EV_d2z,[N_a,1,N_semiz]); % [N_a, 1, N_semiz]
+                    entireRHS_z=ReturnMatrix_d2z+DiscountFactorParamsVec*repelem(EV_d2z,N_d1,1);
+                    % Calc the max and it's index
+                    [Vtemp,maxindex]=max(entireRHS_z,[],1);
+                end
                 V_ford2_jj(:,semizblock,d2_c)=shiftdim(Vtemp,1);
                 Policy_ford2_jj(:,semizblock,d2_c)=shiftdim(maxindex,1);
             end
@@ -280,17 +337,23 @@ for reverse_j=1:N_j-1
 
             for z_c=1:N_bothz
                 z_val=bothz_gridvals_J(z_c,:,jj);
-                ReturnMatrix_d2z=CreateReturnFnMatrix_Disc(ReturnFn, special_n_d, n_a, special_n_bothz, d12c_gridvals, a_grid, z_val, ReturnFnParamsCell,0);
 
                 % Calc the condl expectation term (except beta), which depends on z but not on control variables
                 EV_d2z=EV.*shiftdim(pi_bothz(z_c,:)',-1);
                 EV_d2z(isnan(EV_d2z))=0; % multiplications of -Inf with 0 gives NaN, this replaces them with zeros (as the zeros come from the transition probabilities)
                 EV_d2z=sum(EV_d2z,2);
 
-                entireRHS_z=ReturnMatrix_d2z+DiscountFactorParamsVec*repelem(EV_d2z,N_d1,1); %*ones(1,N_a,1);
-
-                % Calc the max and it's index
-                [Vtemp,maxindex]=max(entireRHS_z,[],1);
+                if use_vec_broadcast
+                    ReturnMatrix_d2z=eval_returnfn_semiexo_vec_local(ReturnFn_Direct, d12c_gridvals, aprime_cells, a_cells, z_val, ReturnFnParamsCell, N_d1, n_a, N_a, 1, 1);
+                    entireRHS_z=ReturnMatrix_d2z+DiscountFactorParamsVec*reshape(EV_d2z,[1,N_a,1]);
+                    % Calc the max and it's index
+                    [Vtemp,maxindex]=max(reshape(entireRHS_z,[N_d1*N_a,N_a]),[],1);
+                else
+                    ReturnMatrix_d2z=CreateReturnFnMatrix_Disc(ReturnFn, special_n_d, n_a, special_n_bothz, d12c_gridvals, a_grid, z_val, ReturnFnParamsCell,0);
+                    entireRHS_z=ReturnMatrix_d2z+DiscountFactorParamsVec*repelem(EV_d2z,N_d1,1); %*ones(1,N_a,1);
+                    % Calc the max and it's index
+                    [Vtemp,maxindex]=max(entireRHS_z,[],1);
+                end
                 V_ford2_jj(:,z_c,d2_c)=Vtemp;
                 Policy_ford2_jj(:,z_c,d2_c)=maxindex;
             end
@@ -307,5 +370,60 @@ for reverse_j=1:N_j-1
     end
 end
 
+
+end
+
+%% ---- LOCAL VECTORIZED BROADCAST HELPERS ----
+function Fout = eval_returnfn_semiexo_vec_local(ReturnFn_Direct, d_gv, aprime_cells, a_cells, z_gv, ReturnFnParamsCell, N_d_cur, n_a, N_a, K_z, split_d1)
+% Evaluates ReturnFn_Direct via implicit gpuArray broadcasting on shifted per-asset axes:
+%   [d_joint, a1p..alp, a1..al, z_joint]
+% When split_d1 == 1: returns [N_d_cur, N_a, N_a, K_z] so EV broadcasts across d1 and a without repelem.
+% When split_d1 == 0: returns [N_d_cur*N_a, N_a, K_z] for terminal periods without continuation.
+l_d = size(d_gv, 2);
+d_cells = cell(1, l_d);
+for ii = 1:l_d
+    d_cells{ii} = d_gv(:, ii);
+end
+
+l_a     = numel(n_a);
+z_shift = -(1 + 2 * l_a);
+l_bz    = size(z_gv, 2);
+z_cells = cell(1, l_bz);
+for ii = 1:l_bz
+    z_cells{ii} = shiftdim(z_gv(:, ii), z_shift);
+end
+
+F_raw = ReturnFn_Direct(d_cells{:}, aprime_cells{:}, a_cells{:}, z_cells{:}, ReturnFnParamsCell{:});
+
+target_sz = [N_d_cur, n_a(:)', n_a(:)', K_z];
+nd_req    = numel(target_sz);
+cur_sz    = ones(1, nd_req);
+f_sz      = size(F_raw);
+cur_sz(1:min(nd_req, numel(f_sz))) = f_sz(1:min(nd_req, numel(f_sz)));
+if any(cur_sz ~= target_sz)
+    F_raw = repmat(F_raw, target_sz ./ cur_sz);
+end
+
+if split_d1 == 1
+    Fout = reshape(F_raw, [N_d_cur, N_a, N_a, K_z]);
+else
+    Fout = reshape(F_raw, [N_d_cur * N_a, N_a, K_z]);
+end
+end
+
+function fh = unwrap_passthrough_fn_local(ReturnFn)
+fh = ReturnFn;
+s  = func2str(ReturnFn);
+if isempty(s) || s(1) ~= '@'
+    return;
+end
+tok = regexp(s, '^@\s*\(([^)]*)\)\s*([A-Za-z]\w*)\s*\(([^)]*)\)\s*$', 'tokens', 'once');
+if numel(tok) == 3
+    lhs_args = strtrim(strsplit(tok{1}, ','));
+    rhs_args = strtrim(strsplit(tok{3}, ','));
+    if isequal(lhs_args, rhs_args)
+        fh = str2func(tok{2});
+    end
+end
 
 end

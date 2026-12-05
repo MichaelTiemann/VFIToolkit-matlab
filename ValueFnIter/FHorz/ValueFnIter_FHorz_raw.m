@@ -25,7 +25,7 @@ ReturnFnParamsCell=CreateCellFromParams(Parameters, ReturnFnParamNames,N_j);
 
 if ~isfield(vfoptions,'V_Jplus1')
     if use_vec_broadcast
-        [F_ref, d_idx] = eval_fhorz_return_refine1_broadcast(ReturnFn_Direct, n_d, n_a, n_z, d_gridvals, a_gridvals, z_gridvals_J(:,:,N_j), ReturnFnParamsVec);
+        [F_ref, d_idx] = eval_fhorz_return_refine1_broadcast(ReturnFn_Direct, n_d, n_a, n_z, d_gridvals, a_gridvals, z_gridvals_J(:,:,N_j), ReturnFnParamsCell);
         [Vtemp, ap_idx] = max(F_ref, [], 1);
         ap_mat = reshape(ap_idx, [N_a, N_z]);
         lin_idx = ap_mat + N_a * ((0:N_a-1)' + N_a * (0:N_z-1));
@@ -37,7 +37,7 @@ if ~isfield(vfoptions,'V_Jplus1')
 
     elseif vfoptions.lowmemory==0
 
-        ReturnMatrix=CreateReturnFnMatrix_Disc(ReturnFn, n_d, n_a, n_z, d_gridvals, a_grid, z_gridvals_J(:,:,N_j), ReturnFnParamsVec,1); % Refine=1
+        ReturnMatrix=CreateReturnFnMatrix_Disc(ReturnFn, n_d, n_a, n_z, d_gridvals, a_grid, z_gridvals_J(:,:,N_j), ReturnFnParamsCell,1); % Refine=1
         [F_ref, d_idx]=max(ReturnMatrix,[],1);
         F_ref=reshape(F_ref,[N_a,N_a,N_z]);
         d_idx=reshape(d_idx,[N_a,N_a,N_z]);
@@ -78,7 +78,7 @@ else
     EV=reshape(EV,[N_a,1,N_z]);
 
     if use_vec_broadcast
-        [F_ref, d_idx] = eval_fhorz_return_refine1_broadcast(ReturnFn_Direct, n_d, n_a, n_z, d_gridvals, a_gridvals, z_gridvals_J(:,:,N_j), ReturnFnParamsVec);
+        [F_ref, d_idx] = eval_fhorz_return_refine1_broadcast(ReturnFn_Direct, n_d, n_a, n_z, d_gridvals, a_gridvals, z_gridvals_J(:,:,N_j), ReturnFnParamsCell);
         entireRHS = F_ref + DiscountFactorParamsVec * EV; % autofill a for EV
         [Vtemp, ap_idx] = max(entireRHS, [], 1);
         ap_mat = reshape(ap_idx, [N_a, N_z]);
@@ -91,7 +91,7 @@ else
 
     elseif vfoptions.lowmemory==0
 
-        ReturnMatrix=CreateReturnFnMatrix_Disc(ReturnFn, n_d, n_a, n_z, d_gridvals, a_grid, z_gridvals_J(:,:,N_j), ReturnFnParamsVec,1); % Refine=1
+        ReturnMatrix=CreateReturnFnMatrix_Disc(ReturnFn, n_d, n_a, n_z, d_gridvals, a_grid, z_gridvals_J(:,:,N_j), ReturnFnParamsCell,1); % Refine=1
         [F_ref, d_idx]=max(ReturnMatrix,[],1);
         F_ref=reshape(F_ref,[N_a,N_a,N_z]);
         d_idx=reshape(d_idx,[N_a,N_a,N_z]);
@@ -151,7 +151,7 @@ for reverse_j=1:N_j-1
     EV=reshape(EV,[N_a,1,N_z]);
 
     if use_vec_broadcast
-        [F_ref, d_idx] = eval_fhorz_return_refine1_broadcast(ReturnFn_Direct, n_d, n_a, n_z, d_gridvals, a_gridvals, z_gridvals_J(:,:,jj), ReturnFnParamsVec);
+        [F_ref, d_idx] = eval_fhorz_return_refine1_broadcast(ReturnFn_Direct, n_d, n_a, n_z, d_gridvals, a_gridvals, z_gridvals_J(:,:,jj), ReturnFnParamsCell);
         entireRHS = F_ref + DiscountFactorParamsVec * EV; % autofill a for EV
         [Vtemp, ap_idx] = max(entireRHS, [], 1);
         ap_mat = reshape(ap_idx, [N_a, N_z]);
@@ -164,7 +164,7 @@ for reverse_j=1:N_j-1
 
     elseif vfoptions.lowmemory==0
 
-        ReturnMatrix=CreateReturnFnMatrix_Disc(ReturnFn, n_d, n_a, n_z, d_gridvals, a_grid, z_gridvals_J(:,:,jj), ReturnFnParamsVec,1); % Refine=1
+        ReturnMatrix=CreateReturnFnMatrix_Disc(ReturnFn, n_d, n_a, n_z, d_gridvals, a_grid, z_gridvals_J(:,:,jj), ReturnFnParamsCell,1); % Refine=1
         [F_ref, d_idx]=max(ReturnMatrix,[],1);
         F_ref=reshape(F_ref,[N_a,N_a,N_z]);
         d_idx=reshape(d_idx,[N_a,N_a,N_z]);
@@ -204,7 +204,7 @@ end
 end
 
 %% ---- LOCAL HELPERS FOR TILED GPU BROADCAST + FUSED REFINE=1 ----
-function [F_max, F_idx] = eval_fhorz_return_refine1_broadcast(ReturnFn, n_d, n_a, n_z, d_gridvals, a_gridvals, z_gridvals, ReturnFnParamsVec)
+function [F_max, F_idx] = eval_fhorz_return_refine1_broadcast(ReturnFn, n_d, n_a, n_z, d_gridvals, a_gridvals, z_gridvals, ReturnFnParamsCell)
 % Evaluates dual-compatible Case1 ReturnFn via gpuArray implicit expansion in ~2 GB tiles
 % along a, reducing max(..., [], 1) over N_d inside each tile to minimize VRAM traffic.
 N_d = prod(n_d);
@@ -214,8 +214,6 @@ N_z = prod(n_z);
 l_d = length(n_d);
 l_a = length(n_a);
 l_z = length(n_z);
-
-pcell = num2cell(ReturnFnParamsVec)';
 
 d_args = cell(1, l_d);
 for k = 1:l_d, d_args{k} = d_gridvals(:, k); end
@@ -239,7 +237,7 @@ for s = 1:blk_sz:N_a
     for k = 1:l_a
         a_args{k} = shiftdim(a_gridvals(idx, k), -2);
     end
-    Fb = ReturnFn(d_args{:}, ap_args{:}, a_args{:}, z_args{:}, pcell{:});
+    Fb = ReturnFn(d_args{:}, ap_args{:}, a_args{:}, z_args{:}, ReturnFnParamsCell{:});
     target_sz = [N_d, N_a, nb, N_z];
     cur_sz    = [size(Fb,1), size(Fb,2), size(Fb,3), size(Fb,4)];
     if ~isequal(cur_sz, target_sz)

@@ -20,6 +20,11 @@ V=zeros(N_a,N_semiz*N_z,N_j,'gpuArray');
 % For semiz it turns out to be easier to go straight to constructing policy that stores d1,d2,d3,a1prime seperately
 Policy3=zeros(4,N_a,N_semiz*N_z,N_j,'gpuArray');
 
+use_vec_broadcast = isfield(vfoptions,'vectorized') && (vfoptions.vectorized==1);
+if use_vec_broadcast
+    ReturnFn_Direct = unwrap_passthrough_fn_local(ReturnFn);
+end
+
 %%
 a2_gridvals=CreateGridvals(n_a2,a2_grid,1);
 n_d23=[n_d2,n_d3];
@@ -30,6 +35,22 @@ bothz_gridvals_J=[repmat(semiz_gridvals_J,N_z,1,1),repelem(z_gridvals_J,N_semiz,
 n_d=[n_d1,n_d2,n_d3];
 N_d=prod(n_d);
 d123_gridvals=[repmat(d12_gridvals,N_d3,1),repelem(CreateGridvals(n_d3,d3_grid,1),N_d12,1)];
+
+if use_vec_broadcast
+    l_a1 = length(n_a1);
+    l_a2 = length(n_a2);
+    a1p_cells = cell(1, l_a1);
+    a1_cells  = cell(1, l_a1);
+    for ii=1:l_a1
+        a1p_cells{ii} = shiftdim(a1_gridvals(:,ii), -1);
+        a1_cells{ii}  = shiftdim(a1_gridvals(:,ii), -2);
+    end
+    a2_cells = cell(1, l_a2);
+    for ii=1:l_a2
+        a2_cells{ii} = shiftdim(a2_gridvals(:,ii), -3);
+    end
+    d3_gridvals = CreateGridvals(n_d3, d3_grid, 1);
+end
 
 if vfoptions.lowmemory>0
     special_n_bothz=ones(1,length(n_semiz)+length(n_z));
@@ -48,8 +69,11 @@ ReturnFnParamsCell=CreateCellFromParams(Parameters, ReturnFnParamNames,N_j);
 
 if ~isfield(vfoptions,'V_Jplus1')
     if vfoptions.lowmemory==0
-
-        ReturnMatrix=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,n_d23,n_a1,n_a1,n_a2,n_bothz, d123_gridvals, a1_gridvals, a1_gridvals, a2_gridvals, bothz_gridvals_J(:,:,N_j), ReturnFnParamsCell,0,0); % [N_d*N_a1,N_a1*N_a2,N_z]; Level=0, Refine=0
+        if use_vec_broadcast
+            ReturnMatrix = eval_returnfn_expasset_vec_local(ReturnFn_Direct, d123_gridvals, a1p_cells, a1_cells, a2_cells, bothz_gridvals_J(:,:,N_j), ReturnFnParamsCell, N_d, 1, N_a1, N_a2, N_bothz, 0);
+        else
+            ReturnMatrix=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,n_d23,n_a1,n_a1,n_a2,n_bothz, d123_gridvals, a1_gridvals, a1_gridvals, a2_gridvals, bothz_gridvals_J(:,:,N_j), ReturnFnParamsCell,0,0); % [N_d*N_a1,N_a1*N_a2,N_z]; Level=0, Refine=0
+        end
         %Calc the max and it's index
         [Vtemp,maxindex]=max(ReturnMatrix,[],1);
         V(:,:,N_j)=Vtemp;
@@ -66,7 +90,11 @@ if ~isfield(vfoptions,'V_Jplus1')
         for z_c=1:N_z
             zind=(1:1:N_semiz)+N_semiz*(z_c-1);
             z_val=bothz_gridvals_J(zind,:,N_j);
-            ReturnMatrix_z=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,n_d23,n_a1,n_a1,n_a2,special_n_semiz, d123_gridvals, a1_gridvals, a1_gridvals, a2_gridvals, z_val, ReturnFnParamsCell,0,0); % Level=0, Refine=0
+            if use_vec_broadcast
+                ReturnMatrix_z = eval_returnfn_expasset_vec_local(ReturnFn_Direct, d123_gridvals, a1p_cells, a1_cells, a2_cells, z_val, ReturnFnParamsCell, N_d, 1, N_a1, N_a2, N_semiz, 0);
+            else
+                ReturnMatrix_z=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,n_d23,n_a1,n_a1,n_a2,special_n_semiz, d123_gridvals, a1_gridvals, a1_gridvals, a2_gridvals, z_val, ReturnFnParamsCell,0,0); % Level=0, Refine=0
+            end
             %Calc the max and it's index
             [Vtemp,maxindex]=max(ReturnMatrix_z,[],1);
             V(:,zind,N_j)=shiftdim(Vtemp,1);
@@ -81,7 +109,11 @@ if ~isfield(vfoptions,'V_Jplus1')
         % joint: loop over bothz
         for z_c=1:N_bothz
             z_val=bothz_gridvals_J(z_c,:,N_j);
-            ReturnMatrix_z=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,n_d23,n_a1,n_a1,n_a2,special_n_bothz, d123_gridvals, a1_gridvals, a1_gridvals, a2_gridvals, z_val, ReturnFnParamsCell,0,0); % Level=0, Refine=0
+            if use_vec_broadcast
+                ReturnMatrix_z = eval_returnfn_expasset_vec_local(ReturnFn_Direct, d123_gridvals, a1p_cells, a1_cells, a2_cells, z_val, ReturnFnParamsCell, N_d, 1, N_a1, N_a2, 1, 0);
+            else
+                ReturnMatrix_z=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,n_d23,n_a1,n_a1,n_a2,special_n_bothz, d123_gridvals, a1_gridvals, a1_gridvals, a2_gridvals, z_val, ReturnFnParamsCell,0,0); % Level=0, Refine=0
+            end
             %Calc the max and it's index
             [Vtemp,maxindex]=max(ReturnMatrix_z,[],1);
             V(:,z_c,N_j)=Vtemp;
@@ -118,20 +150,15 @@ else
     end
 
     % Using V_Jplus1
-    V_Jplus1=reshape(vfoptions.V_Jplus1,[N_a,N_bothz]);    % First, switch V_Jplus1 into Kron form
+    V_Jplus1=reshape(vfoptions.V_Jplus1,[N_a,N_bothz]); % First, switch V_Jplus1 into Kron form
 
     DiscountFactorParamsVec=CreateVectorFromParams(Parameters, DiscountFactorParamNames,N_j);
     DiscountFactorParamsVec=prod(DiscountFactorParamsVec);
 
     if vfoptions.lowmemory==0
         for d3_c=1:N_d3
-            % d3_val=d3_grid(d3_c);
-            d123_gridvals_val=[d12_gridvals,repelem(d3_grid(d3_c),N_d12,1)];
             % Note: By definition V_Jplus1 does not depend on d (only aprime)
             pi_bothz=kron(pi_z_J(:,:,N_j),pi_semiz_J(:,:,d3_c,N_j));
-
-            ReturnMatrix_d3=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,n_a1,n_a2,n_bothz, d123_gridvals_val, a1_gridvals, a1_gridvals, a2_gridvals, bothz_gridvals_J(:,:,N_j), ReturnFnParamsCell,0,0); % Level=0, Refine=0
-            % (d,aprime,a,z)
 
             EVinf=(V_Jplus1==-Inf);
             EV=V_Jplus1;
@@ -177,12 +204,19 @@ else
                 c_hiy=(1-p2).*EV_hiy; c_hiy(isnan(c_hiy))=0;
                 entireEV=c_loy+c_hiy;
             end
-            % entireEV is (d2,a1prime, a2,z)
+            % entireEV is (d2*a1prime, a2, z)
 
-            entireRHS_d3=ReturnMatrix_d3+DiscountFactorParamsVec*repelem(entireEV,N_d1,N_a1,1);
-
-            %Calc the max and it's index
-            [Vtemp,maxindex]=max(entireRHS_d3,[],1);
+            if use_vec_broadcast
+                d3_row = d3_gridvals(d3_c,:);
+                ReturnMatrix_d3 = eval_returnfn_expasset_vec_local(ReturnFn_Direct, [d12_gridvals, repmat(d3_row,N_d12,1)], a1p_cells, a1_cells, a2_cells, bothz_gridvals_J(:,:,N_j), ReturnFnParamsCell, N_d1, N_d2, N_a1, N_a2, N_bothz, 1);
+                entireRHS_d3    = ReturnMatrix_d3 + DiscountFactorParamsVec * reshape(entireEV, [1, N_d2*N_a1, 1, N_a2, N_bothz]);
+                [Vtemp,maxindex]= max(reshape(entireRHS_d3, [N_d12*N_a1, N_a1*N_a2, N_bothz]), [], 1);
+            else
+                d123_gridvals_val=[d12_gridvals,repelem(d3_grid(d3_c),N_d12,1)];
+                ReturnMatrix_d3=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,n_a1,n_a2,n_bothz, d123_gridvals_val, a1_gridvals, a1_gridvals, a2_gridvals, bothz_gridvals_J(:,:,N_j), ReturnFnParamsCell,0,0); % Level=0, Refine=0
+                entireRHS_d3=ReturnMatrix_d3+DiscountFactorParamsVec*repelem(entireEV,N_d1,N_a1,1);
+                [Vtemp,maxindex]=max(entireRHS_d3,[],1);
+            end
 
             V_ford3_jj(:,:,d3_c)=shiftdim(Vtemp,1);
             Policy_ford3_jj(:,:,d3_c)=shiftdim(maxindex,1);
@@ -191,7 +225,6 @@ else
     elseif vfoptions.lowmemory==1
         % split: parallelise over semiz, loop over z
         for d3_c=1:N_d3
-            d123_gridvals_val=[d12_gridvals,repelem(d3_grid(d3_c),N_d12,1)];
             pi_bothz=kron(pi_z_J(:,:,N_j),pi_semiz_J(:,:,d3_c,N_j));
 
             EVinf=(V_Jplus1==-Inf);
@@ -233,13 +266,25 @@ else
                 entireEV=c_loy+c_hiy;
             end
 
+            if use_vec_broadcast
+                d123_gridvals_val = [d12_gridvals, repmat(d3_gridvals(d3_c,:), N_d12, 1)];
+            else
+                d123_gridvals_val = [d12_gridvals, repelem(d3_grid(d3_c), N_d12, 1)];
+            end
+
             for z_c=1:N_z
                 zind=(1:1:N_semiz)+N_semiz*(z_c-1);
                 z_val=bothz_gridvals_J(zind,:,N_j);
                 entireEV_z=entireEV(:,:,zind);
-                ReturnMatrix_d3z=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,n_a1,n_a2,special_n_semiz, d123_gridvals_val, a1_gridvals, a1_gridvals, a2_gridvals, z_val, ReturnFnParamsCell,0,0); % Level=0, Refine=0
-                entireRHS_d3z=ReturnMatrix_d3z+DiscountFactorParamsVec*repelem(entireEV_z,N_d1,N_a1,1);
-                [Vtemp,maxindex]=max(entireRHS_d3z,[],1);
+                if use_vec_broadcast
+                    ReturnMatrix_d3z = eval_returnfn_expasset_vec_local(ReturnFn_Direct, d123_gridvals_val, a1p_cells, a1_cells, a2_cells, z_val, ReturnFnParamsCell, N_d1, N_d2, N_a1, N_a2, N_semiz, 1);
+                    entireRHS_d3z    = ReturnMatrix_d3z + DiscountFactorParamsVec * reshape(entireEV_z, [1, N_d2*N_a1, 1, N_a2, N_semiz]);
+                    [Vtemp,maxindex] = max(reshape(entireRHS_d3z, [N_d12*N_a1, N_a1*N_a2, N_semiz]), [], 1);
+                else
+                    ReturnMatrix_d3z=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,n_a1,n_a2,special_n_semiz, d123_gridvals_val, a1_gridvals, a1_gridvals, a2_gridvals, z_val, ReturnFnParamsCell,0,0); % Level=0, Refine=0
+                    entireRHS_d3z=ReturnMatrix_d3z+DiscountFactorParamsVec*repelem(entireEV_z,N_d1,N_a1,1);
+                    [Vtemp,maxindex]=max(entireRHS_d3z,[],1);
+                end
                 V_ford3_jj(:,zind,d3_c)=shiftdim(Vtemp,1);
                 Policy_ford3_jj(:,zind,d3_c)=shiftdim(maxindex,1);
             end
@@ -247,14 +292,15 @@ else
     elseif vfoptions.lowmemory==2
         % joint: loop over bothz
         for d3_c=1:N_d3
-            % d3_val=d3_grid(d3_c);
-            d123_gridvals_val=[d12_gridvals,repelem(d3_grid(d3_c),N_d12,1)];
-            % Note: By definition V_Jplus1 does not depend on d2 (only aprime)
             pi_bothz=kron(pi_z_J(:,:,N_j),pi_semiz_J(:,:,d3_c,N_j));
+            if use_vec_broadcast
+                d123_gridvals_val = [d12_gridvals, repmat(d3_gridvals(d3_c,:), N_d12, 1)];
+            else
+                d123_gridvals_val = [d12_gridvals, repelem(d3_grid(d3_c), N_d12, 1)];
+            end
 
             for z_c=1:N_bothz
                 z_val=bothz_gridvals_J(z_c,:,N_j);
-                ReturnMatrix_d3z=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,n_a1,n_a2,special_n_bothz, d123_gridvals_val, a1_gridvals, a1_gridvals, a2_gridvals, z_val, ReturnFnParamsCell,0,0); % Level=0, Refine=0
 
                 %Calc the condl expectation term (except beta), which depends on z but not on control variables
                 EV_z=V_Jplus1.*(ones(N_a,1,'gpuArray')*pi_bothz(z_c,:));
@@ -298,12 +344,17 @@ else
                     c_hiy=(1-p2).*EV_hiy; c_hiy(isnan(c_hiy))=0;
                     entireEV_z=c_loy+c_hiy;
                 end
-                % entireEV_z is (d2,a1prime, a2)
+                % entireEV_z is (d2, a1prime, a2)
 
-                entireRHS_d3z=ReturnMatrix_d3z+DiscountFactorParamsVec*repelem(entireEV_z,N_d1,N_a1);
-
-                %Calc the max and it's index
-                [Vtemp,maxindex]=max(entireRHS_d3z,[],1);
+                if use_vec_broadcast
+                    ReturnMatrix_d3z = eval_returnfn_expasset_vec_local(ReturnFn_Direct, d123_gridvals_val, a1p_cells, a1_cells, a2_cells, z_val, ReturnFnParamsCell, N_d1, N_d2, N_a1, N_a2, 1, 1);
+                    entireRHS_d3z    = ReturnMatrix_d3z + DiscountFactorParamsVec * reshape(entireEV_z, [1, N_d2*N_a1, 1, N_a2]);
+                    [Vtemp,maxindex] = max(reshape(entireRHS_d3z, [N_d12*N_a1, N_a1*N_a2]), [], 1);
+                else
+                    ReturnMatrix_d3z=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,n_a1,n_a2,special_n_bothz, d123_gridvals_val, a1_gridvals, a1_gridvals, a2_gridvals, z_val, ReturnFnParamsCell,0,0); % Level=0, Refine=0
+                    entireRHS_d3z=ReturnMatrix_d3z+DiscountFactorParamsVec*repelem(entireEV_z,N_d1,N_a1);
+                    [Vtemp,maxindex]=max(entireRHS_d3z,[],1);
+                end
                 V_ford3_jj(:,z_c,d3_c)=Vtemp;
                 Policy_ford3_jj(:,z_c,d3_c)=maxindex;
             end
@@ -311,7 +362,7 @@ else
     end
 
     % Now we just max over d3, and keep the policy that corresponded to that (including modify the policy to include the d3 decision)
-    [V_jj,maxindex]=max(V_ford3_jj,[],3); % max over d2
+    [V_jj,maxindex]=max(V_ford3_jj,[],3); % max over d3
     V(:,:,N_j)=V_jj;
     Policy3(3,:,:,N_j)=shiftdim(maxindex,-1); % d3 is just maxindex
     maxindex=reshape(maxindex,[N_a*N_semiz*N_z,1]); % This is the value of d that corresponds, make it this shape for addition just below
@@ -363,13 +414,8 @@ for reverse_j=1:N_j-1
 
     if vfoptions.lowmemory==0
         for d3_c=1:N_d3
-            % d3_val=d3_grid(d3_c);
-            d123_gridvals_val=[d12_gridvals,repelem(d3_grid(d3_c),N_d12,1)];
             % Note: By definition V_Jplus1 does not depend on d (only aprime)
             pi_bothz=kron(pi_z_J(:,:,jj),pi_semiz_J(:,:,d3_c,jj));
-
-            ReturnMatrix_d3=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,n_a1,n_a2,n_bothz, d123_gridvals_val, a1_gridvals, a1_gridvals, a2_gridvals, bothz_gridvals_J(:,:,jj), ReturnFnParamsCell,0,0); % Level=0, Refine=0
-            % (d,aprime,a,z)
 
             EVinf=(EVpre==-Inf);
             EV=EVpre;
@@ -415,12 +461,19 @@ for reverse_j=1:N_j-1
                 c_hiy=(1-p2).*EV_hiy; c_hiy(isnan(c_hiy))=0;
                 entireEV=c_loy+c_hiy;
             end
-            % entireEV is (d2,a1prime, a2,z)
+            % entireEV is (d2*a1prime, a2, z)
 
-            entireRHS=ReturnMatrix_d3+DiscountFactorParamsVec*repelem(entireEV,N_d1,N_a1,1);
-
-            %Calc the max and it's index
-            [Vtemp,maxindex]=max(entireRHS,[],1);
+            if use_vec_broadcast
+                d3_row = d3_gridvals(d3_c,:);
+                ReturnMatrix_d3 = eval_returnfn_expasset_vec_local(ReturnFn_Direct, [d12_gridvals, repmat(d3_row,N_d12,1)], a1p_cells, a1_cells, a2_cells, bothz_gridvals_J(:,:,jj), ReturnFnParamsCell, N_d1, N_d2, N_a1, N_a2, N_bothz, 1);
+                entireRHS       = ReturnMatrix_d3 + DiscountFactorParamsVec * reshape(entireEV, [1, N_d2*N_a1, 1, N_a2, N_bothz]);
+                [Vtemp,maxindex]= max(reshape(entireRHS, [N_d12*N_a1, N_a1*N_a2, N_bothz]), [], 1);
+            else
+                d123_gridvals_val=[d12_gridvals,repelem(d3_grid(d3_c),N_d12,1)];
+                ReturnMatrix_d3=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,n_a1,n_a2,n_bothz, d123_gridvals_val, a1_gridvals, a1_gridvals, a2_gridvals, bothz_gridvals_J(:,:,jj), ReturnFnParamsCell,0,0); % Level=0, Refine=0
+                entireRHS=ReturnMatrix_d3+DiscountFactorParamsVec*repelem(entireEV,N_d1,N_a1,1);
+                [Vtemp,maxindex]=max(entireRHS,[],1);
+            end
 
             V_ford3_jj(:,:,d3_c)=shiftdim(Vtemp,1);
             Policy_ford3_jj(:,:,d3_c)=shiftdim(maxindex,1);
@@ -429,7 +482,6 @@ for reverse_j=1:N_j-1
     elseif vfoptions.lowmemory==1
         % split: parallelise over semiz, loop over z
         for d3_c=1:N_d3
-            d123_gridvals_val=[d12_gridvals,repelem(d3_grid(d3_c),N_d12,1)];
             pi_bothz=kron(pi_z_J(:,:,jj), pi_semiz_J(:,:,d3_c,jj));
 
             EVinf=(EVpre==-Inf);
@@ -471,13 +523,25 @@ for reverse_j=1:N_j-1
                 entireEV=c_loy+c_hiy;
             end
 
+            if use_vec_broadcast
+                d123_gridvals_val = [d12_gridvals, repmat(d3_gridvals(d3_c,:), N_d12, 1)];
+            else
+                d123_gridvals_val = [d12_gridvals, repelem(d3_grid(d3_c), N_d12, 1)];
+            end
+
             for z_c=1:N_z
                 zind=(1:1:N_semiz)+N_semiz*(z_c-1);
                 z_val=bothz_gridvals_J(zind,:,jj);
                 entireEV_z=entireEV(:,:,zind);
-                ReturnMatrix_d3z=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,n_a1,n_a2,special_n_semiz, d123_gridvals_val, a1_gridvals, a1_gridvals, a2_gridvals, z_val, ReturnFnParamsCell,0,0); % Level=0, Refine=0
-                entireRHS_d3z=ReturnMatrix_d3z+DiscountFactorParamsVec*repelem(entireEV_z,N_d1,N_a1,1);
-                [Vtemp,maxindex]=max(entireRHS_d3z,[],1);
+                if use_vec_broadcast
+                    ReturnMatrix_d3z = eval_returnfn_expasset_vec_local(ReturnFn_Direct, d123_gridvals_val, a1p_cells, a1_cells, a2_cells, z_val, ReturnFnParamsCell, N_d1, N_d2, N_a1, N_a2, N_semiz, 1);
+                    entireRHS_d3z    = ReturnMatrix_d3z + DiscountFactorParamsVec * reshape(entireEV_z, [1, N_d2*N_a1, 1, N_a2, N_semiz]);
+                    [Vtemp,maxindex] = max(reshape(entireRHS_d3z, [N_d12*N_a1, N_a1*N_a2, N_semiz]), [], 1);
+                else
+                    ReturnMatrix_d3z=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,n_a1,n_a2,special_n_semiz, d123_gridvals_val, a1_gridvals, a1_gridvals, a2_gridvals, z_val, ReturnFnParamsCell,0,0); % Level=0, Refine=0
+                    entireRHS_d3z=ReturnMatrix_d3z+DiscountFactorParamsVec*repelem(entireEV_z,N_d1,N_a1,1);
+                    [Vtemp,maxindex]=max(entireRHS_d3z,[],1);
+                end
                 V_ford3_jj(:,zind,d3_c)=shiftdim(Vtemp,1);
                 Policy_ford3_jj(:,zind,d3_c)=shiftdim(maxindex,1);
             end
@@ -485,14 +549,15 @@ for reverse_j=1:N_j-1
     elseif vfoptions.lowmemory==2
         % joint: loop over bothz
         for d3_c=1:N_d3
-            % d3_val=d3_grid(d3_c);
-            d123_gridvals_val=[d12_gridvals,repelem(d3_grid(d3_c),N_d12,1)];
-            % Note: By definition V_Jplus1 does not depend on d2 (only aprime)
             pi_bothz=kron(pi_z_J(:,:,jj), pi_semiz_J(:,:,d3_c,jj));
+            if use_vec_broadcast
+                d123_gridvals_val = [d12_gridvals, repmat(d3_gridvals(d3_c,:), N_d12, 1)];
+            else
+                d123_gridvals_val = [d12_gridvals, repelem(d3_grid(d3_c), N_d12, 1)];
+            end
 
             for z_c=1:N_bothz
                 z_val=bothz_gridvals_J(z_c,:,jj);
-                ReturnMatrix_d3z=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,n_a1,n_a2,special_n_bothz, d123_gridvals_val, a1_gridvals, a1_gridvals, a2_gridvals, z_val, ReturnFnParamsCell,0,0); % Level=0, Refine=0
 
                 %Calc the condl expectation term (except beta), which depends on z but not on control variables
                 EV_z=EVpre.*(ones(N_a,1,'gpuArray')*pi_bothz(z_c,:));
@@ -536,12 +601,17 @@ for reverse_j=1:N_j-1
                     c_hiy=(1-p2).*EV_hiy; c_hiy(isnan(c_hiy))=0;
                     entireEV_z=c_loy+c_hiy;
                 end
-                % entireEV_z is (d,a1prime, a2)
+                % entireEV_z is (d, a1prime, a2)
 
-                entireRHS_z=ReturnMatrix_d3z+DiscountFactorParamsVec*repelem(entireEV_z,N_d1,N_a1);
-
-                %Calc the max and it's index
-                [Vtemp,maxindex]=max(entireRHS_z,[],1);
+                if use_vec_broadcast
+                    ReturnMatrix_d3z = eval_returnfn_expasset_vec_local(ReturnFn_Direct, d123_gridvals_val, a1p_cells, a1_cells, a2_cells, z_val, ReturnFnParamsCell, N_d1, N_d2, N_a1, N_a2, 1, 1);
+                    entireRHS_z      = ReturnMatrix_d3z + DiscountFactorParamsVec * reshape(entireEV_z, [1, N_d2*N_a1, 1, N_a2]);
+                    [Vtemp,maxindex] = max(reshape(entireRHS_z, [N_d12*N_a1, N_a1*N_a2]), [], 1);
+                else
+                    ReturnMatrix_d3z=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,n_a1,n_a2,special_n_bothz, d123_gridvals_val, a1_gridvals, a1_gridvals, a2_gridvals, z_val, ReturnFnParamsCell,0,0); % Level=0, Refine=0
+                    entireRHS_z=ReturnMatrix_d3z+DiscountFactorParamsVec*repelem(entireEV_z,N_d1,N_a1);
+                    [Vtemp,maxindex]=max(entireRHS_z,[],1);
+                end
 
                 V_ford3_jj(:,z_c,d3_c)=shiftdim(Vtemp,1);
                 Policy_ford3_jj(:,z_c,d3_c)=shiftdim(maxindex,1);
@@ -564,5 +634,66 @@ end
 
 %% For experience asset, just output Policy as is and then use Case2 to UnKron
 
+end
+
+%% ---- LOCAL VECTORIZED BROADCAST HELPERS ----
+function Fout = eval_returnfn_expasset_vec_local(ReturnFn_Direct, d_gv, a1p_cells, a1_cells, a2_cells, z_gv, ReturnFnParamsCell, N_d_lead, N_d_exp, N_a1, N_a2, K_z, split_d1)
+% Evaluates ReturnFn_Direct via implicit gpuArray broadcasting.
+% When split_d1 == 1: returns [N_d_lead, N_d_exp*N_a1, N_a1, a2_sz, K_z] (leaving singleton a2_sz=1 unexpanded
+%                     if ReturnFn does not depend on a2, so entireEV expands it at zero extra cost).
+% When split_d1 == 0: returns [N_d_lead*N_a1, N_a1*N_a2, K_z] for terminal periods without continuation.
+l_d = size(d_gv, 2);
+d_cells = cell(1, l_d);
+for ii = 1:l_d
+    d_cells{ii} = d_gv(:, ii);
+end
+
+l_bz = size(z_gv, 2);
+z_cells = cell(1, l_bz);
+for ii = 1:l_bz
+    z_cells{ii} = shiftdim(z_gv(:, ii), -4);
+end
+
+F_raw = ReturnFn_Direct(d_cells{:}, a1p_cells{:}, a1_cells{:}, a2_cells{:}, z_cells{:}, ReturnFnParamsCell{:});
+
+% Expand any omitted singleton axes (except dim 4 when split_d1 == 1, which broadcasts against entireEV):
+if split_d1 == 1
+    a2_sz = size(F_raw, 4);
+    if a2_sz ~= 1 && a2_sz ~= N_a2
+        a2_sz = N_a2;
+    end
+    target_sz = [N_d_lead * N_d_exp, N_a1, N_a1, a2_sz, K_z];
+else
+    target_sz = [N_d_lead * N_d_exp, N_a1, N_a1, N_a2, K_z];
+end
+
+cur_sz = ones(1, 5);
+f_sz   = size(F_raw);
+cur_sz(1:min(5, numel(f_sz))) = f_sz(1:min(5, numel(f_sz)));
+if any(cur_sz ~= target_sz)
+    F_raw = repmat(F_raw, target_sz ./ cur_sz);
+end
+
+if split_d1 == 1
+    Fout = reshape(F_raw, [N_d_lead, N_d_exp * N_a1, N_a1, target_sz(4), K_z]);
+else
+    Fout = reshape(F_raw, [N_d_lead * N_d_exp * N_a1, N_a1 * N_a2, K_z]);
+end
+end
+
+function fh = unwrap_passthrough_fn_local(ReturnFn)
+fh = ReturnFn;
+s  = func2str(ReturnFn);
+if isempty(s) || s(1) ~= '@'
+    return;
+end
+tok = regexp(s, '^@\s*\(([^)]*)\)\s*([A-Za-z]\w*)\s*\(([^)]*)\)\s*$', 'tokens', 'once');
+if numel(tok) == 3
+    lhs_args = strtrim(strsplit(tok{1}, ','));
+    rhs_args = strtrim(strsplit(tok{3}, ','));
+    if isequal(lhs_args, rhs_args)
+        fh = str2func(tok{2});
+    end
+end
 
 end

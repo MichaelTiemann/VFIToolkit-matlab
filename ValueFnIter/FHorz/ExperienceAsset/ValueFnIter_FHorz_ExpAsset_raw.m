@@ -29,7 +29,7 @@ ReturnFnParamsCell=CreateCellFromParams(Parameters, ReturnFnParamNames,N_j);
 
 if ~isfield(vfoptions,'V_Jplus1')
     if use_vec_broadcast
-        [F_ref, d1_idx] = eval_expasset_return_refine1_broadcast(ReturnFn_Direct, n_d1, n_d2, n_a1, n_a2, n_z, d_gridvals, a1_gridvals, a2_gridvals, z_gridvals_J(:,:,N_j), ReturnFnParamsVec);
+        [F_ref, d1_idx] = eval_expasset_return_refine1_broadcast(ReturnFn_Direct, n_d1, n_d2, n_a1, n_a2, n_z, d_gridvals, a1_gridvals, a2_gridvals, z_gridvals_J(:,:,N_j), ReturnFnParamsCell);
         [Vtemp, d2a1p_idx] = max(F_ref, [], 1);
         d2a1p_mat = reshape(d2a1p_idx, [N_a, N_z]);
         lin_idx = d2a1p_mat + (N_d2*N_a1) * ((0:N_a-1)' + N_a * (0:N_z-1));
@@ -39,7 +39,7 @@ if ~isfield(vfoptions,'V_Jplus1')
         V(:,:,N_j) = v_j;
         Policy(:,:,N_j) = pol_j;
     elseif vfoptions.lowmemory==0
-        ReturnMatrix=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1, n_d2, n_a1, n_a1,n_a2, n_z, d_gridvals, a1_gridvals, a1_gridvals, a2_gridvals, z_gridvals_J(:,:,N_j), ReturnFnParamsVec,0,0); % Level=0, Refine=0
+        ReturnMatrix=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1, n_d2, n_a1, n_a1,n_a2, n_z, d_gridvals, a1_gridvals, a1_gridvals, a2_gridvals, z_gridvals_J(:,:,N_j), ReturnFnParamsCell,0,1); % Level=0, Refine=1
         [F_ref, d1_idx]=max(ReturnMatrix,[],1);
         F_ref=reshape(F_ref,[N_d2*N_a1,N_a,N_z]);
         d1_idx=reshape(d1_idx,[N_d2*N_a1,N_a,N_z]);
@@ -130,7 +130,7 @@ else
 
     if use_vec_broadcast
         DiscountedEV_ref = DiscountFactorParamsVec * repelem(EV, 1, N_a1); % [N_d2*N_a1, N_a1*N_a2, N_z]
-        [F_ref, d1_idx] = eval_expasset_return_refine1_broadcast(ReturnFn_Direct, n_d1, n_d2, n_a1, n_a2, n_z, d_gridvals, a1_gridvals, a2_gridvals, z_gridvals_J(:,:,N_j), ReturnFnParamsVec);
+        [F_ref, d1_idx] = eval_expasset_return_refine1_broadcast(ReturnFn_Direct, n_d1, n_d2, n_a1, n_a2, n_z, d_gridvals, a1_gridvals, a2_gridvals, z_gridvals_J(:,:,N_j), ReturnFnParamsCell);
         entireRHS = F_ref + DiscountedEV_ref;
         [Vtemp, d2a1p_idx] = max(entireRHS, [], 1);
         d2a1p_mat = reshape(d2a1p_idx, [N_a, N_z]);
@@ -142,7 +142,7 @@ else
         Policy(:,:,N_j) = pol_j;
     elseif vfoptions.lowmemory==0
         DiscountedEV_ref = DiscountFactorParamsVec * repelem(EV, 1, N_a1); % Refine=1: 1/N_d1 size!
-        ReturnMatrix=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,n_d2, n_a1, n_a1,n_a2,n_z, d_gridvals, a1_gridvals, a1_gridvals, a2_gridvals, z_gridvals_J(:,:,N_j), ReturnFnParamsVec,0,1); % Level=0, Refine=1
+        ReturnMatrix=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,n_d2, n_a1, n_a1,n_a2,n_z, d_gridvals, a1_gridvals, a1_gridvals, a2_gridvals, z_gridvals_J(:,:,N_j), ReturnFnParamsCell,0,1); % Level=0, Refine=1
         [F_ref, d1_idx]=max(ReturnMatrix,[],1);
         F_ref=reshape(F_ref,[N_d2*N_a1,N_a,N_z]);
         d1_idx=reshape(d1_idx,[N_d2*N_a1,N_a,N_z]);
@@ -255,7 +255,7 @@ for reverse_j=1:N_j-1
 
     if use_vec_broadcast
         DiscountedEV_ref = DiscountFactorParamsVec * repelem(EV, 1, N_a1); % [N_d2*N_a1, N_a1*N_a2, N_z]
-        [F_ref, d1_idx] = eval_expasset_return_refine1_broadcast(ReturnFn_Direct, n_d1, n_d2, n_a1, n_a2, n_z, d_gridvals, a1_gridvals, a2_gridvals, z_gridvals_J(:,:,jj), ReturnFnParamsVec);
+        [F_ref, d1_idx] = eval_expasset_return_refine1_broadcast(ReturnFn_Direct, n_d1, n_d2, n_a1, n_a2, n_z, d_gridvals, a1_gridvals, a2_gridvals, z_gridvals_J(:,:,jj), ReturnFnParamsCell);
         entireRHS = F_ref + DiscountedEV_ref;
         [Vtemp, d2a1p_idx] = max(entireRHS, [], 1);
         d2a1p_mat = reshape(d2a1p_idx, [N_a, N_z]);
@@ -268,7 +268,7 @@ for reverse_j=1:N_j-1
 
     elseif vfoptions.lowmemory==0
         DiscountedEV_ref = DiscountFactorParamsVec * repelem(EV, 1, N_a1); % Refine=1: 1/N_d1 size!
-        ReturnMatrix=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,n_d2, n_a1, n_a1,n_a2,n_z, d_gridvals, a1_gridvals, a1_gridvals, a2_gridvals,z_gridvals_J(:,:,jj), ReturnFnParamsVec,0,1); % Level=0, Refine=1
+        ReturnMatrix=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,n_d2, n_a1, n_a1,n_a2,n_z, d_gridvals, a1_gridvals, a1_gridvals, a2_gridvals,z_gridvals_J(:,:,jj), ReturnFnParamsCell,0,1); % Level=0, Refine=1
         [F_ref, d1_idx]=max(ReturnMatrix,[],1);
         F_ref=reshape(F_ref,[N_d2*N_a1,N_a,N_z]);
         d1_idx=reshape(d1_idx,[N_d2*N_a1,N_a,N_z]);
@@ -309,7 +309,7 @@ Policy=shiftdim(Policy,-1);
 end
 
 %% ---- LOCAL HELPERS FOR TILED GPU BROADCAST + FUSED REFINE=1 ----
-function [F_max, F_idx] = eval_expasset_return_refine1_broadcast(ReturnFn, n_d1, n_d2, n_a1, n_a2, n_z, d_gridvals, a1_gridvals, a2_gridvals, z_gridvals, ReturnFnParamsVec)
+function [F_max, F_idx] = eval_expasset_return_refine1_broadcast(ReturnFn, n_d1, n_d2, n_a1, n_a2, n_z, d_gridvals, a1_gridvals, a2_gridvals, z_gridvals, ReturnFnParamsCell)
 % Evaluates dual-compatible ReturnFn via gpuArray implicit expansion in ~2 GB tiles
 % along a1, reducing max(..., [], 1) over N_d1 inside each tile to minimize VRAM traffic.
 N_d1 = prod(n_d1);
@@ -323,8 +323,6 @@ l_d  = length([n_d1, n_d2]);
 l_a1 = length(n_a1);
 l_a2 = length(n_a2);
 l_z  = length(n_z);
-
-pcell = num2cell(ReturnFnParamsVec)';
 
 d_args = cell(1, l_d);
 for k = 1:l_d, d_args{k} = d_gridvals(:, k); end
@@ -353,7 +351,7 @@ for s = 1:blk_sz:N_a1
     for k = 1:l_a1
         a1_args{k} = shiftdim(a1_gridvals(idx, k), -2);
     end
-    Fb = ReturnFn(d_args{:}, ap_args{:}, a1_args{:}, a2_args{:}, z_args{:}, pcell{:});
+    Fb = ReturnFn(d_args{:}, ap_args{:}, a1_args{:}, a2_args{:}, z_args{:}, ReturnFnParamsCell{:});
     target_sz = [N_d, N_a1, nb, N_a2, N_z];
     cur_sz    = [size(Fb,1), size(Fb,2), size(Fb,3), size(Fb,4), size(Fb,5)];
     if ~isequal(cur_sz, target_sz)
