@@ -208,7 +208,7 @@ else
             EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
             EV=reshape(EV,[N_d2*N_a1*N_a2*N_a3,N_semiz])*pi_semiz';
             EV(reshape(EVinf,[N_d2*N_a1*N_a2*N_a3,N_semiz])*(pi_semiz'>0)>0)=-Inf; % exact -Inf restoration
-            EV=squeeze(reshape(EV,[N_d2*N_a1*N_a2,N_a3,N_semiz]));
+            EV=reshape(EV,[N_d2*N_a1*N_a2,N_a3,N_semiz]); % no squeeze: a singleton dim (e.g. a single-point experience asset) would be dropped
             DiscountedEV=DiscountFactorParamsVec*reshape(EV,[N_d2,N_a1,N_a2,1,1,N_a3,N_semiz]);
             DiscountedEVinterp=permute(interp1(a1_grid,permute(DiscountedEV,[2,1,3,4,5,6,7]),a1prime_grid),[2,1,3,4,5,6,7]);
 
@@ -252,7 +252,7 @@ else
             EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
             EV=reshape(EV,[N_d2*N_a1*N_a2*N_a3,N_semiz])*pi_semiz';
             EV(reshape(EVinf,[N_d2*N_a1*N_a2*N_a3,N_semiz])*(pi_semiz'>0)>0)=-Inf; % exact -Inf restoration
-            EV=squeeze(reshape(EV,[N_d2*N_a1*N_a2,N_a3,N_semiz]));
+            EV=reshape(EV,[N_d2*N_a1*N_a2,N_a3,N_semiz]); % no squeeze: a singleton dim (e.g. a single-point experience asset) would be dropped
             DiscountedEV=DiscountFactorParamsVec*reshape(EV,[N_d2,N_a1,N_a2,1,1,N_a3,N_semiz]);
             DiscountedEVinterp=permute(interp1(a1_grid,permute(DiscountedEV,[2,1,3,4,5,6,7]),a1prime_grid),[2,1,3,4,5,6,7]);
 
@@ -299,14 +299,13 @@ else
             EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
             EV=reshape(EV,[N_d2*N_a1*N_a2*N_a3,N_semiz])*pi_semiz';
             EV(reshape(EVinf,[N_d2*N_a1*N_a2*N_a3,N_semiz])*(pi_semiz'>0)>0)=-Inf; % exact -Inf restoration
-            EV=squeeze(reshape(EV,[N_d2*N_a1*N_a2,N_a3,N_semiz]));
+            EV=reshape(EV,[N_d2*N_a1*N_a2,N_a3,N_semiz]); % no squeeze: a singleton dim (e.g. a single-point experience asset) would be dropped
             DiscountedEV=DiscountFactorParamsVec*reshape(EV,[N_d2,N_a1,N_a2,1,1,N_a3,N_semiz]);
-            DiscountedEVinterp=permute(interp1(a1_grid,permute(DiscountedEV,[2,1,3,4,5,6,7]),a1prime_grid),[2,1,3,4,5,6,7]);
 
             for z_c=1:N_semiz
                 z_val=semiz_gridvals_J(z_c,:,N_j);
                 DiscountedEV_z=DiscountedEV(:,:,:,:,:,:,z_c);
-                DiscountedEVinterp_z=DiscountedEVinterp(:,:,:,:,:,:,z_c);
+                DiscountedEVinterp_z=permute(interp1(a1_grid,permute(DiscountedEV(:,:,:,:,:,:,z_c),[2,1,3,4,5,6,7]),a1prime_grid(:)),[2,1,3,4,5,6,7]); % interpolate this shock only (lowmemory never holds every shock at once)
                 for e_c=1:N_e
                     e_val=e_gridvals_J(e_c,:,N_j);
                     ReturnMatrix=CreateReturnFnMatrix_ExpAsset_Disc_DC2A_e(ReturnFn, n_d1, [n_d2,1], n_a2, n_a3, special_n_semiz, special_n_e, d123_gridvals, a1_grid, a2_gridvals, a1_grid, a2_gridvals, a3_grid, z_val, e_val, ReturnFnParamsCell, 1);
@@ -400,7 +399,7 @@ for reverse_j=1:N_j-1
             EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
             EV=reshape(EV,[N_d2*N_a1*N_a2*N_a3,N_semiz])*pi_semiz';
             EV(reshape(EVinf,[N_d2*N_a1*N_a2*N_a3,N_semiz])*(pi_semiz'>0)>0)=-Inf; % exact -Inf restoration
-            EV=squeeze(reshape(EV,[N_d2*N_a1*N_a2,N_a3,N_semiz]));
+            EV=reshape(EV,[N_d2*N_a1*N_a2,N_a3,N_semiz]); % no squeeze: a singleton dim (e.g. a single-point experience asset) would be dropped
             DiscountedEV=DiscountFactorParamsVec*reshape(EV,[N_d2,N_a1,N_a2,1,1,N_a3,N_semiz]);
             DiscountedEVinterp=permute(interp1(a1_grid,permute(DiscountedEV,[2,1,3,4,5,6,7]),a1prime_grid),[2,1,3,4,5,6,7]);
 
@@ -444,7 +443,7 @@ for reverse_j=1:N_j-1
             EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
             EV=reshape(EV,[N_d2*N_a1*N_a2*N_a3,N_semiz])*pi_semiz';
             EV(reshape(EVinf,[N_d2*N_a1*N_a2*N_a3,N_semiz])*(pi_semiz'>0)>0)=-Inf; % exact -Inf restoration
-            EV=squeeze(reshape(EV,[N_d2*N_a1*N_a2,N_a3,N_semiz]));
+            EV=reshape(EV,[N_d2*N_a1*N_a2,N_a3,N_semiz]); % no squeeze: a singleton dim (e.g. a single-point experience asset) would be dropped
             DiscountedEV=DiscountFactorParamsVec*reshape(EV,[N_d2,N_a1,N_a2,1,1,N_a3,N_semiz]);
             DiscountedEVinterp=permute(interp1(a1_grid,permute(DiscountedEV,[2,1,3,4,5,6,7]),a1prime_grid),[2,1,3,4,5,6,7]);
 
@@ -491,14 +490,13 @@ for reverse_j=1:N_j-1
             EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
             EV=reshape(EV,[N_d2*N_a1*N_a2*N_a3,N_semiz])*pi_semiz';
             EV(reshape(EVinf,[N_d2*N_a1*N_a2*N_a3,N_semiz])*(pi_semiz'>0)>0)=-Inf; % exact -Inf restoration
-            EV=squeeze(reshape(EV,[N_d2*N_a1*N_a2,N_a3,N_semiz]));
+            EV=reshape(EV,[N_d2*N_a1*N_a2,N_a3,N_semiz]); % no squeeze: a singleton dim (e.g. a single-point experience asset) would be dropped
             DiscountedEV=DiscountFactorParamsVec*reshape(EV,[N_d2,N_a1,N_a2,1,1,N_a3,N_semiz]);
-            DiscountedEVinterp=permute(interp1(a1_grid,permute(DiscountedEV,[2,1,3,4,5,6,7]),a1prime_grid),[2,1,3,4,5,6,7]);
 
             for z_c=1:N_semiz
                 z_val=semiz_gridvals_J(z_c,:,jj);
                 DiscountedEV_z=DiscountedEV(:,:,:,:,:,:,z_c);
-                DiscountedEVinterp_z=DiscountedEVinterp(:,:,:,:,:,:,z_c);
+                DiscountedEVinterp_z=permute(interp1(a1_grid,permute(DiscountedEV(:,:,:,:,:,:,z_c),[2,1,3,4,5,6,7]),a1prime_grid(:)),[2,1,3,4,5,6,7]); % interpolate this shock only (lowmemory never holds every shock at once)
                 for e_c=1:N_e
                     e_val=e_gridvals_J(e_c,:,jj);
                     ReturnMatrix=CreateReturnFnMatrix_ExpAsset_Disc_DC2A_e(ReturnFn, n_d1, [n_d2,1], n_a2, n_a3, special_n_semiz, special_n_e, d123_gridvals, a1_grid, a2_gridvals, a1_grid, a2_gridvals, a3_grid, z_val, e_val, ReturnFnParamsCell, 1);

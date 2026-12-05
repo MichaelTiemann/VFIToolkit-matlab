@@ -265,7 +265,7 @@ else
             EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
             EV=reshape(EV,[N_d2*N_a1*N_a2*N_a3,N_semiz])*pi_semiz';
             EV(reshape(EVinf,[N_d2*N_a1*N_a2*N_a3,N_semiz])*(pi_semiz'>0)>0)=-Inf; % exact -Inf restoration
-            EV=squeeze(reshape(EV,[N_d2*N_a1*N_a2,N_a3,N_semiz]));
+            EV=reshape(EV,[N_d2*N_a1*N_a2,N_a3,N_semiz]); % no squeeze: a singleton dim (e.g. a single-point experience asset) would be dropped
             entireEV=reshape(EV,[N_d2,N_a1,N_a2,1,1,N_a3,N_semiz]); % undiscounted; beta0beta is applied at the use sites and the undiscounted EVfine is reused for the Vunderbar gather
             entireEVinterp=permute(interp1(a1_grid,permute(entireEV,[2,1,3,4,5,6,7]),a1prime_grid),[2,1,3,4,5,6,7]);
 
@@ -328,7 +328,7 @@ else
             EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
             EV=reshape(EV,[N_d2*N_a1*N_a2*N_a3,N_semiz])*pi_semiz';
             EV(reshape(EVinf,[N_d2*N_a1*N_a2*N_a3,N_semiz])*(pi_semiz'>0)>0)=-Inf; % exact -Inf restoration
-            EV=squeeze(reshape(EV,[N_d2*N_a1*N_a2,N_a3,N_semiz]));
+            EV=reshape(EV,[N_d2*N_a1*N_a2,N_a3,N_semiz]); % no squeeze: a singleton dim (e.g. a single-point experience asset) would be dropped
             entireEV=reshape(EV,[N_d2,N_a1,N_a2,1,1,N_a3,N_semiz]); % undiscounted; beta0beta is applied at the use sites and the undiscounted EVfine is reused for the Vunderbar gather
             entireEVinterp=permute(interp1(a1_grid,permute(entireEV,[2,1,3,4,5,6,7]),a1prime_grid),[2,1,3,4,5,6,7]);
 
@@ -394,14 +394,13 @@ else
             EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
             EV=reshape(EV,[N_d2*N_a1*N_a2*N_a3,N_semiz])*pi_semiz';
             EV(reshape(EVinf,[N_d2*N_a1*N_a2*N_a3,N_semiz])*(pi_semiz'>0)>0)=-Inf; % exact -Inf restoration
-            EV=squeeze(reshape(EV,[N_d2*N_a1*N_a2,N_a3,N_semiz]));
+            EV=reshape(EV,[N_d2*N_a1*N_a2,N_a3,N_semiz]); % no squeeze: a singleton dim (e.g. a single-point experience asset) would be dropped
             entireEV=reshape(EV,[N_d2,N_a1,N_a2,1,1,N_a3,N_semiz]); % undiscounted; beta0beta is applied at the use sites and the undiscounted EVfine is reused for the Vunderbar gather
-            entireEVinterp=permute(interp1(a1_grid,permute(entireEV,[2,1,3,4,5,6,7]),a1prime_grid),[2,1,3,4,5,6,7]);
 
             for z_c=1:N_semiz
                 z_val=semiz_gridvals_J(z_c,:,N_j);
                 entireEV_z=entireEV(:,:,:,:,:,:,z_c);
-                entireEVinterp_z=entireEVinterp(:,:,:,:,:,:,z_c);
+                entireEVinterp_z=permute(interp1(a1_grid,permute(entireEV(:,:,:,:,:,:,z_c),[2,1,3,4,5,6,7]),a1prime_grid(:)),[2,1,3,4,5,6,7]); % interpolate this shock only (lowmemory never holds every shock at once)
                 for e_c=1:N_e
                     e_val=e_gridvals_J(e_c,:,N_j);
                     ReturnMatrix_ii=CreateReturnFnMatrix_ExpAsset_Disc_DC2A_e(ReturnFn, n_d1, [n_d2,1], n_a2, n_a3, special_n_semiz, special_n_e, d123_gridvals, a1_grid, a2_gridvals, a1_grid(level1ii), a2_gridvals, a3_grid, z_val, e_val, ReturnFnParamsCell, 1);
@@ -517,7 +516,7 @@ for reverse_j=1:N_j-1
             EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
             EV=reshape(EV,[N_d2*N_a1*N_a2*N_a3,N_semiz])*pi_semiz';
             EV(reshape(EVinf,[N_d2*N_a1*N_a2*N_a3,N_semiz])*(pi_semiz'>0)>0)=-Inf; % exact -Inf restoration
-            EV=squeeze(reshape(EV,[N_d2*N_a1*N_a2,N_a3,N_semiz]));
+            EV=reshape(EV,[N_d2*N_a1*N_a2,N_a3,N_semiz]); % no squeeze: a singleton dim (e.g. a single-point experience asset) would be dropped
             entireEV=reshape(EV,[N_d2,N_a1,N_a2,1,1,N_a3,N_semiz]); % undiscounted; beta0beta is applied at the use sites and the undiscounted EVfine is reused for the Vunderbar gather
             entireEVinterp=permute(interp1(a1_grid,permute(entireEV,[2,1,3,4,5,6,7]),a1prime_grid),[2,1,3,4,5,6,7]);
 
@@ -580,7 +579,7 @@ for reverse_j=1:N_j-1
             EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
             EV=reshape(EV,[N_d2*N_a1*N_a2*N_a3,N_semiz])*pi_semiz';
             EV(reshape(EVinf,[N_d2*N_a1*N_a2*N_a3,N_semiz])*(pi_semiz'>0)>0)=-Inf; % exact -Inf restoration
-            EV=squeeze(reshape(EV,[N_d2*N_a1*N_a2,N_a3,N_semiz]));
+            EV=reshape(EV,[N_d2*N_a1*N_a2,N_a3,N_semiz]); % no squeeze: a singleton dim (e.g. a single-point experience asset) would be dropped
             entireEV=reshape(EV,[N_d2,N_a1,N_a2,1,1,N_a3,N_semiz]); % undiscounted; beta0beta is applied at the use sites and the undiscounted EVfine is reused for the Vunderbar gather
             entireEVinterp=permute(interp1(a1_grid,permute(entireEV,[2,1,3,4,5,6,7]),a1prime_grid),[2,1,3,4,5,6,7]);
 
@@ -646,14 +645,13 @@ for reverse_j=1:N_j-1
             EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
             EV=reshape(EV,[N_d2*N_a1*N_a2*N_a3,N_semiz])*pi_semiz';
             EV(reshape(EVinf,[N_d2*N_a1*N_a2*N_a3,N_semiz])*(pi_semiz'>0)>0)=-Inf; % exact -Inf restoration
-            EV=squeeze(reshape(EV,[N_d2*N_a1*N_a2,N_a3,N_semiz]));
+            EV=reshape(EV,[N_d2*N_a1*N_a2,N_a3,N_semiz]); % no squeeze: a singleton dim (e.g. a single-point experience asset) would be dropped
             entireEV=reshape(EV,[N_d2,N_a1,N_a2,1,1,N_a3,N_semiz]); % undiscounted; beta0beta is applied at the use sites and the undiscounted EVfine is reused for the Vunderbar gather
-            entireEVinterp=permute(interp1(a1_grid,permute(entireEV,[2,1,3,4,5,6,7]),a1prime_grid),[2,1,3,4,5,6,7]);
 
             for z_c=1:N_semiz
                 z_val=semiz_gridvals_J(z_c,:,jj);
                 entireEV_z=entireEV(:,:,:,:,:,:,z_c);
-                entireEVinterp_z=entireEVinterp(:,:,:,:,:,:,z_c);
+                entireEVinterp_z=permute(interp1(a1_grid,permute(entireEV(:,:,:,:,:,:,z_c),[2,1,3,4,5,6,7]),a1prime_grid(:)),[2,1,3,4,5,6,7]); % interpolate this shock only (lowmemory never holds every shock at once)
                 for e_c=1:N_e
                     e_val=e_gridvals_J(e_c,:,jj);
                     ReturnMatrix_ii=CreateReturnFnMatrix_ExpAsset_Disc_DC2A_e(ReturnFn, n_d1, [n_d2,1], n_a2, n_a3, special_n_semiz, special_n_e, d123_gridvals, a1_grid, a2_gridvals, a1_grid(level1ii), a2_gridvals, a3_grid, z_val, e_val, ReturnFnParamsCell, 1);

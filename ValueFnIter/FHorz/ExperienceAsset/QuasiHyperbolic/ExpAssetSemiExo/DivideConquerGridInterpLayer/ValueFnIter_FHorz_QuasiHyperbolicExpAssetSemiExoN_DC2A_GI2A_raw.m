@@ -282,7 +282,7 @@ else
             EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
             EV=reshape(EV,[N_d2*N_a1*N_a2*N_a3,N_bothz])*pi_bothz';
             EV(reshape(EVinf,[N_d2*N_a1*N_a2*N_a3,N_bothz])*(pi_bothz'>0)>0)=-Inf; % exact -Inf restoration
-            EV=squeeze(reshape(EV,[N_d2*N_a1*N_a2,N_a3,N_bothz]));
+            EV=reshape(EV,[N_d2*N_a1*N_a2,N_a3,N_bothz]); % no squeeze: a singleton dim (e.g. a single-point experience asset) would be dropped
             DiscountedEV_alt=beta*reshape(EV,[N_d2,N_a1,N_a2,1,1,N_a3,N_bothz]); % exponential
             DiscountedEV_tilde=beta0beta*reshape(EV,[N_d2,N_a1,N_a2,1,1,N_a3,N_bothz]); % QH-perceived
             DiscountedEVinterp_alt=permute(interp1(a1_grid,permute(DiscountedEV_alt,[2,1,3,4,5,6,7]),a1prime_grid),[2,1,3,4,5,6,7]);
@@ -398,19 +398,17 @@ else
             EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
             EV=reshape(EV,[N_d2*N_a1*N_a2*N_a3,N_bothz])*pi_bothz';
             EV(reshape(EVinf,[N_d2*N_a1*N_a2*N_a3,N_bothz])*(pi_bothz'>0)>0)=-Inf; % exact -Inf restoration
-            EV=squeeze(reshape(EV,[N_d2*N_a1*N_a2,N_a3,N_bothz]));
+            EV=reshape(EV,[N_d2*N_a1*N_a2,N_a3,N_bothz]); % no squeeze: a singleton dim (e.g. a single-point experience asset) would be dropped
             DiscountedEV_alt=beta*reshape(EV,[N_d2,N_a1,N_a2,1,1,N_a3,N_bothz]); % exponential
             DiscountedEV_tilde=beta0beta*reshape(EV,[N_d2,N_a1,N_a2,1,1,N_a3,N_bothz]); % QH-perceived
-            DiscountedEVinterp_alt=permute(interp1(a1_grid,permute(DiscountedEV_alt,[2,1,3,4,5,6,7]),a1prime_grid),[2,1,3,4,5,6,7]);
-            DiscountedEVinterp_tilde=permute(interp1(a1_grid,permute(DiscountedEV_tilde,[2,1,3,4,5,6,7]),a1prime_grid),[2,1,3,4,5,6,7]);
 
             for z_c=1:N_z
                 zind=(1:1:N_semiz)+N_semiz*(z_c-1);
                 z_val=bothz_gridvals_J(zind,:,N_j);
                 DiscountedEV_alt_z=DiscountedEV_alt(:,:,:,:,:,:,zind);
                 DiscountedEV_tilde_z=DiscountedEV_tilde(:,:,:,:,:,:,zind);
-                DiscountedEVinterp_alt_z=DiscountedEVinterp_alt(:,:,:,:,:,:,zind);
-                DiscountedEVinterp_tilde_z=DiscountedEVinterp_tilde(:,:,:,:,:,:,zind);
+                DiscountedEVinterp_alt_z=permute(interp1(a1_grid,permute(DiscountedEV_alt(:,:,:,:,:,:,zind),[2,1,3,4,5,6,7]),a1prime_grid(:)),[2,1,3,4,5,6,7]); % interpolate this shock only (lowmemory never holds every shock at once)
+                DiscountedEVinterp_tilde_z=permute(interp1(a1_grid,permute(DiscountedEV_tilde(:,:,:,:,:,:,zind),[2,1,3,4,5,6,7]),a1prime_grid(:)),[2,1,3,4,5,6,7]); % interpolate this shock only (lowmemory never holds every shock at once)
                 midpoint=zeros(N_d12,1,N_a2,N_a1,N_a2,N_a3,N_semiz,'gpuArray');
 
                 ReturnMatrix_ii_d3=CreateReturnFnMatrix_ExpAsset_Disc_DC2A(ReturnFn, n_d1, [n_d2,1], n_a2, n_a3, special_n_semiz, d123_gridvals, a1_grid, a2_gridvals, a1_grid(level1ii), a2_gridvals, a3_grid, z_val, ReturnFnParamsCell, 1);
@@ -522,18 +520,16 @@ else
             EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
             EV=reshape(EV,[N_d2*N_a1*N_a2*N_a3,N_bothz])*pi_bothz';
             EV(reshape(EVinf,[N_d2*N_a1*N_a2*N_a3,N_bothz])*(pi_bothz'>0)>0)=-Inf; % exact -Inf restoration
-            EV=squeeze(reshape(EV,[N_d2*N_a1*N_a2,N_a3,N_bothz]));
+            EV=reshape(EV,[N_d2*N_a1*N_a2,N_a3,N_bothz]); % no squeeze: a singleton dim (e.g. a single-point experience asset) would be dropped
             DiscountedEV_alt=beta*reshape(EV,[N_d2,N_a1,N_a2,1,1,N_a3,N_bothz]); % exponential
             DiscountedEV_tilde=beta0beta*reshape(EV,[N_d2,N_a1,N_a2,1,1,N_a3,N_bothz]); % QH-perceived
-            DiscountedEVinterp_alt=permute(interp1(a1_grid,permute(DiscountedEV_alt,[2,1,3,4,5,6,7]),a1prime_grid),[2,1,3,4,5,6,7]);
-            DiscountedEVinterp_tilde=permute(interp1(a1_grid,permute(DiscountedEV_tilde,[2,1,3,4,5,6,7]),a1prime_grid),[2,1,3,4,5,6,7]);
 
             for z_c=1:N_bothz
                 z_val=bothz_gridvals_J(z_c,:,N_j);
                 DiscountedEV_alt_z=DiscountedEV_alt(:,:,:,:,:,:,z_c);
                 DiscountedEV_tilde_z=DiscountedEV_tilde(:,:,:,:,:,:,z_c);
-                DiscountedEVinterp_alt_z=DiscountedEVinterp_alt(:,:,:,:,:,:,z_c);
-                DiscountedEVinterp_tilde_z=DiscountedEVinterp_tilde(:,:,:,:,:,:,z_c);
+                DiscountedEVinterp_alt_z=permute(interp1(a1_grid,permute(DiscountedEV_alt(:,:,:,:,:,:,z_c),[2,1,3,4,5,6,7]),a1prime_grid(:)),[2,1,3,4,5,6,7]); % interpolate this shock only (lowmemory never holds every shock at once)
+                DiscountedEVinterp_tilde_z=permute(interp1(a1_grid,permute(DiscountedEV_tilde(:,:,:,:,:,:,z_c),[2,1,3,4,5,6,7]),a1prime_grid(:)),[2,1,3,4,5,6,7]); % interpolate this shock only (lowmemory never holds every shock at once)
                 midpoint=zeros(N_d12,1,N_a2,N_a1,N_a2,N_a3,'gpuArray');
 
                 ReturnMatrix_ii_z=CreateReturnFnMatrix_ExpAsset_Disc_DC2A(ReturnFn, n_d1, [n_d2,1], n_a2, n_a3, special_n_bothz, d123_gridvals, a1_grid, a2_gridvals, a1_grid(level1ii), a2_gridvals, a3_grid, z_val, ReturnFnParamsCell, 1);
@@ -709,7 +705,7 @@ for reverse_j=1:N_j-1
             EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
             EV=reshape(EV,[N_d2*N_a1*N_a2*N_a3,N_bothz])*pi_bothz';
             EV(reshape(EVinf,[N_d2*N_a1*N_a2*N_a3,N_bothz])*(pi_bothz'>0)>0)=-Inf; % exact -Inf restoration
-            EV=squeeze(reshape(EV,[N_d2*N_a1*N_a2,N_a3,N_bothz]));
+            EV=reshape(EV,[N_d2*N_a1*N_a2,N_a3,N_bothz]); % no squeeze: a singleton dim (e.g. a single-point experience asset) would be dropped
             DiscountedEV_alt=beta*reshape(EV,[N_d2,N_a1,N_a2,1,1,N_a3,N_bothz]); % exponential
             DiscountedEV_tilde=beta0beta*reshape(EV,[N_d2,N_a1,N_a2,1,1,N_a3,N_bothz]); % QH-perceived
             DiscountedEVinterp_alt=permute(interp1(a1_grid,permute(DiscountedEV_alt,[2,1,3,4,5,6,7]),a1prime_grid),[2,1,3,4,5,6,7]);
@@ -825,19 +821,17 @@ for reverse_j=1:N_j-1
             EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
             EV=reshape(EV,[N_d2*N_a1*N_a2*N_a3,N_bothz])*pi_bothz';
             EV(reshape(EVinf,[N_d2*N_a1*N_a2*N_a3,N_bothz])*(pi_bothz'>0)>0)=-Inf; % exact -Inf restoration
-            EV=squeeze(reshape(EV,[N_d2*N_a1*N_a2,N_a3,N_bothz]));
+            EV=reshape(EV,[N_d2*N_a1*N_a2,N_a3,N_bothz]); % no squeeze: a singleton dim (e.g. a single-point experience asset) would be dropped
             DiscountedEV_alt=beta*reshape(EV,[N_d2,N_a1,N_a2,1,1,N_a3,N_bothz]); % exponential
             DiscountedEV_tilde=beta0beta*reshape(EV,[N_d2,N_a1,N_a2,1,1,N_a3,N_bothz]); % QH-perceived
-            DiscountedEVinterp_alt=permute(interp1(a1_grid,permute(DiscountedEV_alt,[2,1,3,4,5,6,7]),a1prime_grid),[2,1,3,4,5,6,7]);
-            DiscountedEVinterp_tilde=permute(interp1(a1_grid,permute(DiscountedEV_tilde,[2,1,3,4,5,6,7]),a1prime_grid),[2,1,3,4,5,6,7]);
 
             for z_c=1:N_z
                 zind=(1:1:N_semiz)+N_semiz*(z_c-1);
                 z_val=bothz_gridvals_J(zind,:,jj);
                 DiscountedEV_alt_z=DiscountedEV_alt(:,:,:,:,:,:,zind);
                 DiscountedEV_tilde_z=DiscountedEV_tilde(:,:,:,:,:,:,zind);
-                DiscountedEVinterp_alt_z=DiscountedEVinterp_alt(:,:,:,:,:,:,zind);
-                DiscountedEVinterp_tilde_z=DiscountedEVinterp_tilde(:,:,:,:,:,:,zind);
+                DiscountedEVinterp_alt_z=permute(interp1(a1_grid,permute(DiscountedEV_alt(:,:,:,:,:,:,zind),[2,1,3,4,5,6,7]),a1prime_grid(:)),[2,1,3,4,5,6,7]); % interpolate this shock only (lowmemory never holds every shock at once)
+                DiscountedEVinterp_tilde_z=permute(interp1(a1_grid,permute(DiscountedEV_tilde(:,:,:,:,:,:,zind),[2,1,3,4,5,6,7]),a1prime_grid(:)),[2,1,3,4,5,6,7]); % interpolate this shock only (lowmemory never holds every shock at once)
                 midpoint=zeros(N_d12,1,N_a2,N_a1,N_a2,N_a3,N_semiz,'gpuArray');
 
                 ReturnMatrix_ii_d3=CreateReturnFnMatrix_ExpAsset_Disc_DC2A(ReturnFn, n_d1, [n_d2,1], n_a2, n_a3, special_n_semiz, d123_gridvals, a1_grid, a2_gridvals, a1_grid(level1ii), a2_gridvals, a3_grid, z_val, ReturnFnParamsCell, 1);
@@ -949,18 +943,16 @@ for reverse_j=1:N_j-1
             EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
             EV=reshape(EV,[N_d2*N_a1*N_a2*N_a3,N_bothz])*pi_bothz';
             EV(reshape(EVinf,[N_d2*N_a1*N_a2*N_a3,N_bothz])*(pi_bothz'>0)>0)=-Inf; % exact -Inf restoration
-            EV=squeeze(reshape(EV,[N_d2*N_a1*N_a2,N_a3,N_bothz]));
+            EV=reshape(EV,[N_d2*N_a1*N_a2,N_a3,N_bothz]); % no squeeze: a singleton dim (e.g. a single-point experience asset) would be dropped
             DiscountedEV_alt=beta*reshape(EV,[N_d2,N_a1,N_a2,1,1,N_a3,N_bothz]); % exponential
             DiscountedEV_tilde=beta0beta*reshape(EV,[N_d2,N_a1,N_a2,1,1,N_a3,N_bothz]); % QH-perceived
-            DiscountedEVinterp_alt=permute(interp1(a1_grid,permute(DiscountedEV_alt,[2,1,3,4,5,6,7]),a1prime_grid),[2,1,3,4,5,6,7]);
-            DiscountedEVinterp_tilde=permute(interp1(a1_grid,permute(DiscountedEV_tilde,[2,1,3,4,5,6,7]),a1prime_grid),[2,1,3,4,5,6,7]);
 
             for z_c=1:N_bothz
                 z_val=bothz_gridvals_J(z_c,:,jj);
                 DiscountedEV_alt_z=DiscountedEV_alt(:,:,:,:,:,:,z_c);
                 DiscountedEV_tilde_z=DiscountedEV_tilde(:,:,:,:,:,:,z_c);
-                DiscountedEVinterp_alt_z=DiscountedEVinterp_alt(:,:,:,:,:,:,z_c);
-                DiscountedEVinterp_tilde_z=DiscountedEVinterp_tilde(:,:,:,:,:,:,z_c);
+                DiscountedEVinterp_alt_z=permute(interp1(a1_grid,permute(DiscountedEV_alt(:,:,:,:,:,:,z_c),[2,1,3,4,5,6,7]),a1prime_grid(:)),[2,1,3,4,5,6,7]); % interpolate this shock only (lowmemory never holds every shock at once)
+                DiscountedEVinterp_tilde_z=permute(interp1(a1_grid,permute(DiscountedEV_tilde(:,:,:,:,:,:,z_c),[2,1,3,4,5,6,7]),a1prime_grid(:)),[2,1,3,4,5,6,7]); % interpolate this shock only (lowmemory never holds every shock at once)
                 midpoint=zeros(N_d12,1,N_a2,N_a1,N_a2,N_a3,'gpuArray');
 
                 ReturnMatrix_ii_z=CreateReturnFnMatrix_ExpAsset_Disc_DC2A(ReturnFn, n_d1, [n_d2,1], n_a2, n_a3, special_n_bothz, d123_gridvals, a1_grid, a2_gridvals, a1_grid(level1ii), a2_gridvals, a3_grid, z_val, ReturnFnParamsCell, 1);

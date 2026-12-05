@@ -1,5 +1,5 @@
 function AgentDistPath=AgentDistOnTransPath_Case1_FHorz(AgentDist_initial, jequaloneDist, PricePath, ParamPath, PolicyPath, AgeWeightsParamNames,n_d,n_a,n_z,N_j,pi_z, T,Parameters, transpathoptions, simoptions)
-% Note: PricePath is not used, it is just there for legacy compatibility
+% Note: PricePath also gives the age weights, when they are a price (N_j-by-T PricePath)
 % jequalOneDist can be a jequalOneDistPath
 
 %% Check which transpathoptions have been used, set all others to defaults
@@ -18,6 +18,7 @@ end
 if exist('simoptions','var')==0
     simoptions.verbose=0;
     simoptions.fastOLG=1; % parallel over j, faster but uses more memory
+    simoptions.gpusparse=0; % =0 iterate the agent dist with sparse cpu matrices, =1 sparse gpu matrices, =2 full gpu matrices
     simoptions.gridinterplayer=0;
     % Model setup
     simoptions.experienceasset=0;
@@ -29,6 +30,9 @@ else
     % Check simoptions for missing fields, if there are some fill them with the defaults
     if ~isfield(simoptions,'verbose')
         simoptions.verbose=0;
+    end
+    if ~isfield(simoptions,'gpusparse')
+        simoptions.gpusparse=0; % =0 iterate the agent dist with sparse cpu matrices, =1 sparse gpu matrices, =2 full gpu matrices
     end
     if ~isfield(simoptions,'fastOLG')
         if isfield(transpathoptions,'fastOLG')
@@ -61,6 +65,10 @@ else
         simoptions.n_semiz=0;
     end
 end
+
+% ExogShockSetup_FHorz_TPath reads transpathoptions.fastOLG (to shape pi_z_J_sim etc.); for the agent distribution this is the
+% same switch as simoptions.fastOLG (which was set from transpathoptions.fastOLG above when that was given)
+transpathoptions.fastOLG=simoptions.fastOLG;
 
 %% Combinations that are not implemented on a transition path
 % These must error rather than fall through: the dispatches below key off
@@ -138,6 +146,15 @@ if any(temp)
     [~,kk]=max(temp); % Get index for the AgeWeightsParamNames{1} in ParamPathNames
     % Create AgeWeights_T
     AgeWeights_T=ParamPath(:,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk))'; % N_j-by-T
+end
+% Check PricePath too: the age weights can be a price (TransitionPath_Case1_FHorz solves for them along with the
+% other prices). Here the path is given, so they are used exactly as if they were on the ParamPath.
+temp=strcmp(PricePathNames,AgeWeightsParamNames{1});
+if any(temp)
+    transpathoptions.ageweightstrivial=0; % AgeWeights vary over the transition
+    [~,kk]=max(temp); % Get index for the AgeWeightsParamNames{1} in PricePathNames
+    % Create AgeWeights_T
+    AgeWeights_T=PricePath(:,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk))'; % N_j-by-T
 end
 AgeWeights_path1=AgeWeights_T(:,1); % period 1 of the age weights, kept for the check against the initial agent distribution (AgeWeights_T is reshaped below)
 
@@ -775,7 +792,7 @@ if N_probs==1 % Not using N_probs
                     end
                     % Get the current optimal policy
                     Policy_aprime=PolicyaprimePath(:,:,tt);
-                    AgentDist=AgentDist_FHorz_TPath_SingleStep_Iteration_noz_raw(AgentDist,Policy_aprime,N_a,N_j,II1,II2,jequaloneDist);
+                    AgentDist=AgentDist_FHorz_TPath_SingleStep_Iteration_noz_raw(AgentDist,Policy_aprime,N_a,N_j,II1,II2,jequaloneDist,simoptions.gpusparse);
                     AgentDistPath(:,:,tt+1)=AgentDist;
                 end
                 AgentDistPath=AgentDistPath.*shiftdim(AgeWeights_T,-1); % put in the age weights
@@ -792,7 +809,7 @@ if N_probs==1 % Not using N_probs
                     end
                     % Get the current optimal policy
                     Policy_aprimej=PolicyaprimejPath(:,tt);
-                    AgentDist=AgentDist_FHorz_TPath_SingleStep_IterFast_noz_raw(AgentDist,Policy_aprimej,N_a,N_j,II1,II2,jequaloneDist);
+                    AgentDist=AgentDist_FHorz_TPath_SingleStep_IterFast_noz_raw(AgentDist,Policy_aprimej,N_a,N_j,II1,II2,jequaloneDist,simoptions.gpusparse);
                     AgentDistPath(:,tt+1)=AgentDist;
                 end
                 AgentDistPath=AgentDistPath.*repelem(AgeWeights_T,N_a,1); % put in the age weights
@@ -815,7 +832,7 @@ if N_probs==1 % Not using N_probs
                     end
                     % Get the current optimal policy
                     Policy_aprimez=PolicyaprimezPath(:,:,tt);
-                    AgentDist=AgentDist_FHorz_TPath_SingleStep_Iteration_raw(AgentDist,Policy_aprimez,N_a,N_z,N_j,pi_z_J,II1,II2,jequaloneDist);
+                    AgentDist=AgentDist_FHorz_TPath_SingleStep_Iteration_raw(AgentDist,Policy_aprimez,N_a,N_z,N_j,pi_z_J,II1,II2,jequaloneDist,simoptions.gpusparse);
                     AgentDistPath(:,:,tt+1)=AgentDist;
                 end
                 AgentDistPath=AgentDistPath.*shiftdim(AgeWeights_T,-1); % put in the age weights
@@ -824,6 +841,16 @@ if N_probs==1 % Not using N_probs
                 % AgentDist is [N_a*N_j*N_z,1]
                 II1=1:1:N_a*(N_j-1)*N_z;
                 II2=ones(N_a*(N_j-1)*N_z,1);
+                % Put the agent dist iteration inputs on the device simoptions.gpusparse uses, once, rather than every period
+                if simoptions.gpusparse==1 % sparse gpu matrices
+                    II1=gpuArray(II1');
+                    II2=gpuArray(II2);
+                    pi_z_J_sim=gpuArray(pi_z_J_sim); % cpu sparse becomes gpu sparse [if transpathoptions.zpathtrivial==0 the raw does this every period]
+                elseif simoptions.gpusparse==2 % full gpu matrices
+                    II1=gpuArray(II1');
+                    II2=gpuArray(II2);
+                    pi_z_J_sim=full(gpuArray(pi_z_J_sim)); % [if transpathoptions.zpathtrivial==0 the raw does this every period]
+                end
                 exceptlastj=repmat((1:1:N_a)',(N_j-1)*N_z,1)+repmat(repelem(N_a*(0:1:N_j-2)',N_a,1),N_z,1)+repelem(N_a*N_j*(0:1:N_z-1)',N_a*(N_j-1),1);
                 exceptfirstj=repmat((1:1:N_a)',(N_j-1)*N_z,1)+repmat(repelem(N_a*(1:1:N_j-1)',N_a,1),N_z,1)+repelem(N_a*N_j*(0:1:N_z-1)',N_a*(N_j-1),1);
                 justfirstj=repmat((1:1:N_a)',N_z,1)+N_a*N_j*repelem((0:1:N_z-1)',N_a,1);
@@ -839,7 +866,7 @@ if N_probs==1 % Not using N_probs
                     end
                     % Get the current optimal policy
                     Policy_aprimejz=PolicyaprimejzPath(:,tt);
-                    AgentDist=AgentDist_FHorz_TPath_SingleStep_IterFast_raw(AgentDist,Policy_aprimejz,N_a,N_z,N_j,pi_z_J_sim,II1,II2,exceptlastj,exceptfirstj,justfirstj,jequaloneDist);
+                    AgentDist=AgentDist_FHorz_TPath_SingleStep_IterFast_raw(AgentDist,Policy_aprimejz,N_a,N_z,N_j,pi_z_J_sim,II1,II2,exceptlastj,exceptfirstj,justfirstj,jequaloneDist,simoptions.gpusparse);
                     AgentDistPath(:,tt+1)=AgentDist;
                 end
                 AgentDistPath=AgentDistPath.*repmat(repelem(AgeWeights_T,N_a,1),N_z,1); % put in the age weights
@@ -863,7 +890,7 @@ if N_probs==1 % Not using N_probs
                     end
                     % Get the current optimal policy
                     Policy_aprime=PolicyaprimePath(:,:,tt);
-                    AgentDist=AgentDist_FHorz_TPath_SingleStep_Iteration_noz_e_raw(AgentDist,Policy_aprime,N_a,N_e,N_j,pi_e_J,II1,II2,jequaloneDist);
+                    AgentDist=AgentDist_FHorz_TPath_SingleStep_Iteration_noz_e_raw(AgentDist,Policy_aprime,N_a,N_e,N_j,pi_e_J,II1,II2,jequaloneDist,simoptions.gpusparse);
                     AgentDistPath(:,:,tt+1)=AgentDist;
                 end
                 AgentDistPath=AgentDistPath.*shiftdim(AgeWeights_T,-1); % put in the age weights
@@ -887,7 +914,7 @@ if N_probs==1 % Not using N_probs
                     end
                     % Get the current optimal policy
                     Policy_aprimej=PolicyaprimejPath(:,tt);
-                    AgentDist=AgentDist_FHorz_TPath_SingleStep_IterFast_noz_e_raw(AgentDist,Policy_aprimej,N_a,N_e,N_j,pi_e_J_sim,II1,II2,exceptlastj,exceptfirstj,justfirstj,jequaloneDist);
+                    AgentDist=AgentDist_FHorz_TPath_SingleStep_IterFast_noz_e_raw(AgentDist,Policy_aprimej,N_a,N_e,N_j,pi_e_J_sim,II1,II2,exceptlastj,exceptfirstj,justfirstj,jequaloneDist,simoptions.gpusparse);
                     AgentDistPath(:,:,tt+1)=AgentDist;
                 end
                 AgentDistPath=AgentDistPath.*repelem(reshape(AgeWeights_T,[N_j,1,T]),N_a,1); % put in the age weights
@@ -913,7 +940,7 @@ if N_probs==1 % Not using N_probs
                     end
                     % Get the current optimal policy
                     Policy_aprimez=PolicyaprimezPath(:,:,tt);
-                    AgentDist=AgentDist_FHorz_TPath_SingleStep_Iteration_e_raw(AgentDist,Policy_aprimez,N_a,N_z,N_e,N_j,pi_z_J,pi_e_J,II1,II2,jequaloneDist);
+                    AgentDist=AgentDist_FHorz_TPath_SingleStep_Iteration_e_raw(AgentDist,Policy_aprimez,N_a,N_z,N_e,N_j,pi_z_J,pi_e_J,II1,II2,jequaloneDist,simoptions.gpusparse);
                     AgentDistPath(:,:,tt+1)=AgentDist;
                 end
                 AgentDistPath=AgentDistPath.*shiftdim(AgeWeights_T,-1); % put in the age weights
@@ -939,7 +966,7 @@ if N_probs==1 % Not using N_probs
                     end
                     % Get the current optimal policy
                     Policy_aprimejz=PolicyaprimejzPath(:,tt);
-                    AgentDist=AgentDist_FHorz_TPath_SingleStep_IterFast_e_raw(AgentDist,Policy_aprimejz,N_a,N_z,N_e,N_j,pi_z_J_sim,pi_e_J_sim,II1,II2,exceptlastj,exceptfirstj,justfirstj,jequaloneDist);
+                    AgentDist=AgentDist_FHorz_TPath_SingleStep_IterFast_e_raw(AgentDist,Policy_aprimejz,N_a,N_z,N_e,N_j,pi_z_J_sim,pi_e_J_sim,II1,II2,exceptlastj,exceptfirstj,justfirstj,jequaloneDist,simoptions.gpusparse);
                     AgentDistPath(:,:,tt+1)=AgentDist;
                 end
                 AgentDistPath=AgentDistPath.*repmat(repelem(reshape(AgeWeights_T,[N_j,1,T]),N_a,1),N_z,1); % put in the age weights
@@ -965,7 +992,7 @@ else
                     % Get the current optimal policy
                     Policy_aprime=PolicyaprimePath(:,:,:,tt);
                     PolicyProbs=PolicyProbsPath(:,:,:,tt);
-                    AgentDist=AgentDist_FHorz_TPath_SingleStep_Iteration_nProbs_noz_raw(AgentDist,Policy_aprime,PolicyProbs,N_a,N_j,II1,jequaloneDist);
+                    AgentDist=AgentDist_FHorz_TPath_SingleStep_Iteration_nProbs_noz_raw(AgentDist,Policy_aprime,PolicyProbs,N_a,N_j,II1,jequaloneDist,simoptions.gpusparse);
                     AgentDistPath(:,:,tt+1)=AgentDist;
                 end
                 AgentDistPath=AgentDistPath.*shiftdim(AgeWeights_T,-1); % put in the age weights
@@ -982,7 +1009,7 @@ else
                     % Get the current optimal policy
                     Policy_aprimej=PolicyaprimejPath(:,:,tt);
                     PolicyProbs=PolicyProbsPath(:,:,tt);
-                    AgentDist=AgentDist_FHorz_TPath_SingleStep_IterFast_nProbs_noz_raw(AgentDist,Policy_aprimej,PolicyProbs,N_a,N_j,II,jequaloneDist);
+                    AgentDist=AgentDist_FHorz_TPath_SingleStep_IterFast_nProbs_noz_raw(AgentDist,Policy_aprimej,PolicyProbs,N_a,N_j,II,jequaloneDist,simoptions.gpusparse);
                     AgentDistPath(:,tt+1)=AgentDist;
                 end
                 AgentDistPath=AgentDistPath.*repelem(AgeWeights_T,N_a,1); % put in the age weights
@@ -1005,7 +1032,7 @@ else
                     % Get the current optimal policy
                     Policy_aprimez=PolicyaprimezPath(:,:,:,tt);
                     PolicyProbs=PolicyProbsPath(:,:,:,tt);
-                    AgentDist=AgentDist_FHorz_TPath_SingleStep_Iteration_nProbs_raw(AgentDist,Policy_aprimez,PolicyProbs,N_a,N_z,N_j,pi_z_J,II1,jequaloneDist);
+                    AgentDist=AgentDist_FHorz_TPath_SingleStep_Iteration_nProbs_raw(AgentDist,Policy_aprimez,PolicyProbs,N_a,N_z,N_j,pi_z_J,II1,jequaloneDist,simoptions.gpusparse);
                     AgentDistPath(:,:,tt+1)=AgentDist;
                 end
                 AgentDistPath=AgentDistPath.*shiftdim(AgeWeights_T,-1); % put in the age weights
@@ -1029,7 +1056,7 @@ else
                     % Get the current optimal policy
                     Policy_aprimejz=PolicyaprimejzPath(:,:,tt);
                     PolicyProbs=PolicyProbsPath(:,:,tt);
-                    AgentDist=AgentDist_FHorz_TPath_SingleStep_IterFast_nProbs_raw(AgentDist,Policy_aprimejz,PolicyProbs,N_a,N_z,N_j,pi_z_J_sim,II,exceptlastj,exceptfirstj,justfirstj,jequaloneDist);
+                    AgentDist=AgentDist_FHorz_TPath_SingleStep_IterFast_nProbs_raw(AgentDist,Policy_aprimejz,PolicyProbs,N_a,N_z,N_j,pi_z_J_sim,II,exceptlastj,exceptfirstj,justfirstj,jequaloneDist,simoptions.gpusparse);
                     AgentDistPath(:,tt+1)=AgentDist;
                 end
                 AgentDistPath=AgentDistPath.*repmat(repelem(AgeWeights_T,N_a,1),N_z,1); % put in the age weights
@@ -1054,7 +1081,7 @@ else
                     % Get the current optimal policy
                     Policy_aprime=PolicyaprimePath(:,:,:,tt);
                     PolicyProbs=PolicyProbsPath(:,:,:,tt);
-                    AgentDist=AgentDist_FHorz_TPath_SingleStep_Iteration_nProbs_noz_e_raw(AgentDist,Policy_aprime,PolicyProbs,N_a,N_e,N_j,pi_e_J,II1,jequaloneDist);
+                    AgentDist=AgentDist_FHorz_TPath_SingleStep_Iteration_nProbs_noz_e_raw(AgentDist,Policy_aprime,PolicyProbs,N_a,N_e,N_j,pi_e_J,II1,jequaloneDist,simoptions.gpusparse);
                     AgentDistPath(:,:,tt+1)=AgentDist;
                 end
                 AgentDistPath=AgentDistPath.*shiftdim(AgeWeights_T,-1); % put in the age weights                  %% fastOLG=0, no z, e
@@ -1077,7 +1104,7 @@ else
                     % Get the current optimal policy
                     Policy_aprimej=PolicyaprimejPath(:,:,tt);
                     PolicyProbs=PolicyProbsPath(:,:,tt);
-                    AgentDist=AgentDist_FHorz_TPath_SingleStep_IterFast_nProbs_noz_e_raw(AgentDist,Policy_aprimej,PolicyProbs,N_a,N_e,N_j,pi_e_J_sim,II,exceptlastj,exceptfirstj,justfirstj,jequaloneDist);
+                    AgentDist=AgentDist_FHorz_TPath_SingleStep_IterFast_nProbs_noz_e_raw(AgentDist,Policy_aprimej,PolicyProbs,N_a,N_e,N_j,pi_e_J_sim,II,exceptlastj,exceptfirstj,justfirstj,jequaloneDist,simoptions.gpusparse);
                     AgentDistPath(:,:,tt+1)=AgentDist;
                 end
                 AgentDistPath=AgentDistPath.*repelem(reshape(AgeWeights_T,[N_j,1,T]),N_a,1); % put in the age weights
@@ -1103,7 +1130,7 @@ else
                     % Get the current optimal policy
                     Policy_aprimez=PolicyaprimezPath(:,:,:,tt);
                     PolicyProbs=PolicyProbsPath(:,:,:,tt);
-                    AgentDist=AgentDist_FHorz_TPath_SingleStep_Iteration_nProbs_e_raw(AgentDist,Policy_aprimez,PolicyProbs,N_a,N_z,N_e,N_j,pi_z_J,pi_e_J,II1,jequaloneDist);
+                    AgentDist=AgentDist_FHorz_TPath_SingleStep_Iteration_nProbs_e_raw(AgentDist,Policy_aprimez,PolicyProbs,N_a,N_z,N_e,N_j,pi_z_J,pi_e_J,II1,jequaloneDist,simoptions.gpusparse);
                     AgentDistPath(:,:,tt+1)=AgentDist;
                 end
                 AgentDistPath=AgentDistPath.*shiftdim(AgeWeights_T,-1); % put in the age weights
@@ -1129,7 +1156,7 @@ else
                     % Get the current optimal policy
                     Policy_aprimejz=PolicyaprimejzPath(:,:,tt);
                     PolicyProbs=PolicyProbsPath(:,:,tt);
-                    AgentDist=AgentDist_FHorz_TPath_SingleStep_IterFast_nProbs_e_raw(AgentDist,Policy_aprimejz,PolicyProbs,N_a,N_z,N_e,N_j,pi_z_J_sim,pi_e_J_sim,II,exceptlastj,exceptfirstj,justfirstj,jequaloneDist);
+                    AgentDist=AgentDist_FHorz_TPath_SingleStep_IterFast_nProbs_e_raw(AgentDist,Policy_aprimejz,PolicyProbs,N_a,N_z,N_e,N_j,pi_z_J_sim,pi_e_J_sim,II,exceptlastj,exceptfirstj,justfirstj,jequaloneDist,simoptions.gpusparse);
                     AgentDistPath(:,:,tt+1)=AgentDist;
                 end
                 AgentDistPath=AgentDistPath.*repmat(repelem(reshape(AgeWeights_T,[N_j,1,T]),N_a,1),N_z,1); % put in the age weights

@@ -76,8 +76,8 @@ elseif l_a==2 % one other asset, then inheritance asset
     Policy_aprime(:,:,:,1)=reshape(Policy(l_d+1,:,:),[N_a,N_z,1])+n_a(1)*(Policy_a2prime(:,:,:,1)-1);
     Policy_aprime(:,:,:,2)=reshape(Policy(l_d+1,:,:),[N_a,N_z,1])+n_a(1)*Policy_a2prime(:,:,:,1); % Note: upper grid point minus 1 is anyway just lower grid point
 elseif l_a==3 % two other assets, then inheritance asset
-    Policy_aprime(:,:,:,1)=reshape(Policy(l_d+1,:,:),[N_a,N_z,1])+n_a(1)*reshape(Policy(l_d+2,:,:),[N_a,N_z,1])+n_a(1)*n_a(2)*(Policy_a2prime(:,:,:,1)-1);
-    Policy_aprime(:,:,:,2)=reshape(Policy(l_d+1,:,:),[N_a,N_z,1])+n_a(1)*reshape(Policy(l_d+2,:,:),[N_a,N_z,1])+n_a(1)*n_a(2)*Policy_a2prime(:,:,:,1); % Note: upper grid point minus 1 is anyway just lower grid point
+    Policy_aprime(:,:,:,1)=reshape(Policy(l_d+1,:,:),[N_a,N_z,1])+n_a(1)*(reshape(Policy(l_d+2,:,:),[N_a,N_z,1])-1)+n_a(1)*n_a(2)*(Policy_a2prime(:,:,:,1)-1);
+    Policy_aprime(:,:,:,2)=reshape(Policy(l_d+1,:,:),[N_a,N_z,1])+n_a(1)*(reshape(Policy(l_d+2,:,:),[N_a,N_z,1])-1)+n_a(1)*n_a(2)*Policy_a2prime(:,:,:,1); % Note: upper grid point minus 1 is anyway just lower grid point
 elseif l_a>3
     error('Not yet implemented inheritanceasset with length(n_a)>3')
 end
@@ -89,7 +89,7 @@ end
 
 %%
 % Policy depends on zprime
-StationaryDist=StationaryDist_InfHorz_Iteration_zprime_nProbs_raw(StationaryDistKron,Policy_aprime,PolicyProbs,2,N_a,N_z,pi_z,simoptions); % zero is n_d, because we already converted Policy to only contain aprime
+StationaryDist=StationaryDist_InfHorz_Iteration_zprime_nProbs_raw(StationaryDistKron,Policy_aprime,PolicyProbs,2,N_a,N_z,pi_z,simoptions); % 2 is the number of a' points per state (lower and upper), as Policy has already been converted to aprime
 
 StationaryDist=gpuArray(StationaryDist); % move output to gpu
 
