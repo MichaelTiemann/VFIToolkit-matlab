@@ -6,6 +6,8 @@ VPath=[];
 % As in TransitionPath_InfHorz_substeps_Step1_ValueFnIter, with an age dimension. aprimeReferencePath
 % holds, for each (j,t), the aprime index at the centre of that window -- the coarse argmax the previous
 % sweep found there, per d where there is a d: [N_dref,N_a,N_z,N_j,T-1].
+% With two endogenous states the window is over a1 only, CONDITIONAL ON (a2prime,a2) as GI2A conditions its first
+% layer: N_dref=N_d*N_a2 (the reference is per (d,a2prime)) and the window is over n_a(1).
 % STORED AS uint16, because with the age dimension it is the one big new array: 4.3 GB as double at
 % N_d=9, N_a=1001, N_z=5, N_j=81, T=150, against 1.1 GB as uint16. Every entry is a grid index <= N_a,
 % and TransitionPath_Case1_FHorz refuses N_a>65535. It is CAST TO DOUBLE on the one read below: uint16
@@ -46,6 +48,21 @@ if strcmp(vfoptions.exoticpreferences,'QuasiHyperbolic')
     return
 end
 
+%% Keep the path of the value fn (only when transpathoptions.CustomModelStats is used, as it is the one thing that needs it)
+% VPath is [N_a*N_z*N_e*N_j,T], each period in the standard (a,z,e,j) order whatever the layout of the sweep, so that
+% singlepathiter only has to reshape it. Period T is V_final.
+if ~isfield(transpathoptions,'useCustomModelStats')
+    transpathoptions.useCustomModelStats=0;
+end
+if transpathoptions.useCustomModelStats==1
+    VPath=zeros(prod(n_a)*max(N_z,1)*max(N_e,1)*N_j,T,'gpuArray');
+    if transpathoptions.fastOLG==0
+        VPath(:,T)=reshape(V_final,[],1); % already (a,z,e,j)
+    else % fastOLG=1, which includes the full sweeps of fastOLG=2 (V_final is in the fastOLG layout for both)
+        VPath(:,T)=reshape(permute(reshape(V_final,[prod(n_a),N_j,max(N_z,1)*max(N_e,1)]),[1,3,2]),[],1); % from (a,j,z,e) to (a,z,e,j)
+    end
+end
+
 if transpathoptions.fullsweepslowOLG==1 && vfoptions.localsearch==0
     %% transpathoptions.fastOLG=2, and this is a FULL sweep (the first of a solve, a seed or a verification sweep)
     % Everything outside this sweep is in the fastOLG layout (TransitionPath_Case1_FHorz turned fastOLG=2 into
@@ -62,7 +79,8 @@ if transpathoptions.fullsweepslowOLG==1 && vfoptions.localsearch==0
         fprintf('Transition path: a full sweep, solved age by age (transpathoptions.fastOLG=2) \n')
     end
     N_a=prod(n_a);
-    N_dref=max(prod(n_d),1);
+    N_dref=max(prod(n_d),1)*prod(n_a(2:end)); % two endogenous states: the reference is conditional on (d,a2prime) too, see top
+    N_aw=n_a(1); % the window is over the first endogenous state
     z_gridvals_J=transpathoptions.fullsweep.z_gridvals_J;
     pi_z_J=transpathoptions.fullsweep.pi_z_J;
     e_gridvals_J=transpathoptions.fullsweep.e_gridvals_J;
@@ -89,6 +107,9 @@ if transpathoptions.fullsweepslowOLG==1 && vfoptions.localsearch==0
             end
             [V, Policy, aprimeRefNew]=ValueFnIter_FHorz_TPath_SingleStep_noz(V,n_d,n_a,N_j,d_gridvals, a_grid, ReturnFn, Parameters, DiscountFactorParamNames, ReturnFnParamNames, [], vfoptions);
             PolicyIndexesPath(:,:,:,T-ttr)=Policy; % (a,j) in both layouts
+            if transpathoptions.useCustomModelStats==1
+                VPath(:,T-ttr)=reshape(V,[],1); % this sweep's V is (a,z,e,j)
+            end
             if vfoptions.localsearchseed==1
                 aprimeReferencePath(:,:,T-ttr)=reshape(aprimeRefNew,[N_dref,N_a*N_j]);
             end
@@ -108,6 +129,9 @@ if transpathoptions.fullsweepslowOLG==1 && vfoptions.localsearch==0
             end
             [V, Policy, aprimeRefNew]=ValueFnIter_FHorz_TPath_SingleStep(V,n_d,n_a,n_z,N_j,d_gridvals, a_grid, z_gridvals_J, pi_z_J, ReturnFn, Parameters, DiscountFactorParamNames, ReturnFnParamNames, [], vfoptions);
             PolicyIndexesPath(:,:,:,:,T-ttr)=permute(Policy,[1,2,4,3]); % from (a,z,j) to (a,j,z)
+            if transpathoptions.useCustomModelStats==1
+                VPath(:,T-ttr)=reshape(V,[],1); % this sweep's V is (a,z,e,j)
+            end
             if vfoptions.localsearchseed==1
                 aprimeReferencePath(:,:,T-ttr)=reshape(permute(reshape(aprimeRefNew,[N_dref,N_a,N_z,N_j]),[1,2,4,3]),[N_dref,N_a*N_j*N_z]);
             end
@@ -127,6 +151,9 @@ if transpathoptions.fullsweepslowOLG==1 && vfoptions.localsearch==0
             end
             [V, Policy, aprimeRefNew]=ValueFnIter_FHorz_TPath_SingleStep_noz_e(V,n_d,n_a,n_e,N_j,d_gridvals, a_grid, e_gridvals_J, pi_e_J, ReturnFn, Parameters, DiscountFactorParamNames, ReturnFnParamNames, [], vfoptions);
             PolicyIndexesPath(:,:,:,:,T-ttr)=permute(Policy,[1,2,4,3]); % from (a,e,j) to (a,j,e)
+            if transpathoptions.useCustomModelStats==1
+                VPath(:,T-ttr)=reshape(V,[],1); % this sweep's V is (a,z,e,j)
+            end
             if vfoptions.localsearchseed==1
                 aprimeReferencePath(:,:,T-ttr)=reshape(permute(reshape(aprimeRefNew,[N_dref,N_a,N_e,N_j]),[1,2,4,3]),[N_dref,N_a*N_j*N_e]);
             end
@@ -150,6 +177,9 @@ if transpathoptions.fullsweepslowOLG==1 && vfoptions.localsearch==0
             end
             [V, Policy, aprimeRefNew]=ValueFnIter_FHorz_TPath_SingleStep_e(V,n_d,n_a,n_z,n_e,N_j,d_gridvals, a_grid, z_gridvals_J, e_gridvals_J, pi_z_J, pi_e_J, ReturnFn, Parameters, DiscountFactorParamNames, ReturnFnParamNames, [], vfoptions);
             PolicyIndexesPath(:,:,:,:,:,T-ttr)=permute(Policy,[1,2,5,3,4]); % from (a,z,e,j) to (a,j,z,e)
+            if transpathoptions.useCustomModelStats==1
+                VPath(:,T-ttr)=reshape(V,[],1); % this sweep's V is (a,z,e,j)
+            end
             if vfoptions.localsearchseed==1
                 aprimeReferencePath(:,:,T-ttr)=reshape(permute(reshape(aprimeRefNew,[N_dref,N_a,N_z,N_e,N_j]),[1,2,5,3,4]),[N_dref,N_a*N_j*N_z*N_e]);
             end
@@ -163,7 +193,8 @@ elseif transpathoptions.fastOLG==0
         % in the raws' own Policy order after the leading N_dref: one storage shape and one edge test then
         % serve every layout (the raws reshape it on entry; their dim orders differ between layouts).
         N_a=prod(n_a);
-        N_dref=max(prod(n_d),1);
+        N_dref=max(prod(n_d),1)*prod(n_a(2:end)); % two endogenous states: the reference is conditional on (d,a2prime) too, see top
+        N_aw=n_a(1); % the window is over the first endogenous state
         N_rest=N_a*N_j;
         if isempty(aprimeReferencePath) && (vfoptions.localsearch==1 || vfoptions.localsearchseed==1)
             aprimeReferencePath=zeros(N_dref,N_rest,T-1,'uint16','gpuArray'); % allocated only when a sweep will fill it
@@ -190,6 +221,9 @@ elseif transpathoptions.fastOLG==0
             % Policy is kept in the form where it is just a single-value in (d,a')
 
             PolicyIndexesPath(:,:,:,T-tt)=Policy;
+            if transpathoptions.useCustomModelStats==1
+                VPath(:,T-tt)=reshape(V,[],1); % this sweep's V is (a,j)
+            end
 
             if vfoptions.localsearch==1
                 % THE EDGE TEST, which drives the ratchet on nlocalsearch (as in InfHorz). The window is
@@ -198,9 +232,9 @@ elseif transpathoptions.fastOLG==0
                 % GRID's own edge is a corner solution, not a too-narrow window, so it does not count.
                 aprimeRefNew=reshape(aprimeRefNew,[N_dref,N_rest]);
                 nls=vfoptions.nlocalsearch;
-                loweredge=min(max(refslot-nls,1),N_a-2*nls);
+                loweredge=min(max(refslot-nls,1),N_aw-2*nls);
                 hitbottom=(aprimeRefNew==loweredge) & (loweredge>1);
-                hittop=(aprimeRefNew==loweredge+2*nls) & (loweredge+2*nls<N_a);
+                hittop=(aprimeRefNew==loweredge+2*nls) & (loweredge+2*nls<N_aw);
                 hitedge=(hitbottom | hittop);
                 lsdiag.nedge=lsdiag.nedge+gather(sum(hitedge,'all'));
                 lsdiag.ntotal=lsdiag.ntotal+numel(refslot);
@@ -210,9 +244,15 @@ elseif transpathoptions.fastOLG==0
                 if N_dref>1
                     dstar=ones(1,N_rest,'gpuArray');
                     dmult=1;
-                    for ll=1:length(n_d)
-                        dstar=dstar+dmult*(reshape(Policy(ll,:),1,N_rest)-1);
-                        dmult=dmult*n_d(ll);
+                    if prod(n_d)>0
+                        for ll=1:length(n_d)
+                            dstar=dstar+dmult*(reshape(Policy(ll,:),1,N_rest)-1);
+                            dmult=dmult*n_d(ll);
+                        end
+                    end
+                    if ~isscalar(n_a)
+                        % two endogenous states: the reference is per (d,a2prime), and a2prime is the channel after d and a1prime
+                        dstar=dstar+dmult*(reshape(Policy((prod(n_d)>0)*length(n_d)+2,:),1,N_rest)-1);
                     end
                     linstar=dstar+N_dref*(0:1:N_rest-1);
                     lsdiag.nedgedstar=lsdiag.nedgedstar+gather(sum(hitedge(linstar),'all'));
@@ -233,7 +273,8 @@ elseif transpathoptions.fastOLG==0
         % in the raws' own Policy order after the leading N_dref: one storage shape and one edge test then
         % serve every layout (the raws reshape it on entry; their dim orders differ between layouts).
         N_a=prod(n_a);
-        N_dref=max(prod(n_d),1);
+        N_dref=max(prod(n_d),1)*prod(n_a(2:end)); % two endogenous states: the reference is conditional on (d,a2prime) too, see top
+        N_aw=n_a(1); % the window is over the first endogenous state
         N_rest=N_a*N_z*N_j;
         if isempty(aprimeReferencePath) && (vfoptions.localsearch==1 || vfoptions.localsearchseed==1)
             aprimeReferencePath=zeros(N_dref,N_rest,T-1,'uint16','gpuArray'); % allocated only when a sweep will fill it
@@ -266,6 +307,9 @@ elseif transpathoptions.fastOLG==0
             % Policy is kept in the form where it is just a single-value in (d,a')
 
             PolicyIndexesPath(:,:,:,:,T-ttr)=Policy;
+            if transpathoptions.useCustomModelStats==1
+                VPath(:,T-ttr)=reshape(V,[],1); % this sweep's V is (a,z,e,j)
+            end
 
             if vfoptions.localsearch==1
                 % THE EDGE TEST, which drives the ratchet on nlocalsearch (as in InfHorz). The window is
@@ -274,9 +318,9 @@ elseif transpathoptions.fastOLG==0
                 % GRID's own edge is a corner solution, not a too-narrow window, so it does not count.
                 aprimeRefNew=reshape(aprimeRefNew,[N_dref,N_rest]);
                 nls=vfoptions.nlocalsearch;
-                loweredge=min(max(refslot-nls,1),N_a-2*nls);
+                loweredge=min(max(refslot-nls,1),N_aw-2*nls);
                 hitbottom=(aprimeRefNew==loweredge) & (loweredge>1);
-                hittop=(aprimeRefNew==loweredge+2*nls) & (loweredge+2*nls<N_a);
+                hittop=(aprimeRefNew==loweredge+2*nls) & (loweredge+2*nls<N_aw);
                 hitedge=(hitbottom | hittop);
                 lsdiag.nedge=lsdiag.nedge+gather(sum(hitedge,'all'));
                 lsdiag.ntotal=lsdiag.ntotal+numel(refslot);
@@ -286,9 +330,15 @@ elseif transpathoptions.fastOLG==0
                 if N_dref>1
                     dstar=ones(1,N_rest,'gpuArray');
                     dmult=1;
-                    for ll=1:length(n_d)
-                        dstar=dstar+dmult*(reshape(Policy(ll,:),1,N_rest)-1);
-                        dmult=dmult*n_d(ll);
+                    if prod(n_d)>0
+                        for ll=1:length(n_d)
+                            dstar=dstar+dmult*(reshape(Policy(ll,:),1,N_rest)-1);
+                            dmult=dmult*n_d(ll);
+                        end
+                    end
+                    if ~isscalar(n_a)
+                        % two endogenous states: the reference is per (d,a2prime), and a2prime is the channel after d and a1prime
+                        dstar=dstar+dmult*(reshape(Policy((prod(n_d)>0)*length(n_d)+2,:),1,N_rest)-1);
                     end
                     linstar=dstar+N_dref*(0:1:N_rest-1);
                     lsdiag.nedgedstar=lsdiag.nedgedstar+gather(sum(hitedge(linstar),'all'));
@@ -309,7 +359,8 @@ elseif transpathoptions.fastOLG==0
         % in the raws' own Policy order after the leading N_dref: one storage shape and one edge test then
         % serve every layout (the raws reshape it on entry; their dim orders differ between layouts).
         N_a=prod(n_a);
-        N_dref=max(prod(n_d),1);
+        N_dref=max(prod(n_d),1)*prod(n_a(2:end)); % two endogenous states: the reference is conditional on (d,a2prime) too, see top
+        N_aw=n_a(1); % the window is over the first endogenous state
         N_rest=N_a*N_e*N_j;
         if isempty(aprimeReferencePath) && (vfoptions.localsearch==1 || vfoptions.localsearchseed==1)
             aprimeReferencePath=zeros(N_dref,N_rest,T-1,'uint16','gpuArray'); % allocated only when a sweep will fill it
@@ -342,6 +393,9 @@ elseif transpathoptions.fastOLG==0
             % Policy is kept in the form where it is just a single-value in (d,a')
 
             PolicyIndexesPath(:,:,:,:,T-ttr)=Policy;
+            if transpathoptions.useCustomModelStats==1
+                VPath(:,T-ttr)=reshape(V,[],1); % this sweep's V is (a,z,e,j)
+            end
 
             if vfoptions.localsearch==1
                 % THE EDGE TEST, which drives the ratchet on nlocalsearch (as in InfHorz). The window is
@@ -350,9 +404,9 @@ elseif transpathoptions.fastOLG==0
                 % GRID's own edge is a corner solution, not a too-narrow window, so it does not count.
                 aprimeRefNew=reshape(aprimeRefNew,[N_dref,N_rest]);
                 nls=vfoptions.nlocalsearch;
-                loweredge=min(max(refslot-nls,1),N_a-2*nls);
+                loweredge=min(max(refslot-nls,1),N_aw-2*nls);
                 hitbottom=(aprimeRefNew==loweredge) & (loweredge>1);
-                hittop=(aprimeRefNew==loweredge+2*nls) & (loweredge+2*nls<N_a);
+                hittop=(aprimeRefNew==loweredge+2*nls) & (loweredge+2*nls<N_aw);
                 hitedge=(hitbottom | hittop);
                 lsdiag.nedge=lsdiag.nedge+gather(sum(hitedge,'all'));
                 lsdiag.ntotal=lsdiag.ntotal+numel(refslot);
@@ -362,9 +416,15 @@ elseif transpathoptions.fastOLG==0
                 if N_dref>1
                     dstar=ones(1,N_rest,'gpuArray');
                     dmult=1;
-                    for ll=1:length(n_d)
-                        dstar=dstar+dmult*(reshape(Policy(ll,:),1,N_rest)-1);
-                        dmult=dmult*n_d(ll);
+                    if prod(n_d)>0
+                        for ll=1:length(n_d)
+                            dstar=dstar+dmult*(reshape(Policy(ll,:),1,N_rest)-1);
+                            dmult=dmult*n_d(ll);
+                        end
+                    end
+                    if ~isscalar(n_a)
+                        % two endogenous states: the reference is per (d,a2prime), and a2prime is the channel after d and a1prime
+                        dstar=dstar+dmult*(reshape(Policy((prod(n_d)>0)*length(n_d)+2,:),1,N_rest)-1);
                     end
                     linstar=dstar+N_dref*(0:1:N_rest-1);
                     lsdiag.nedgedstar=lsdiag.nedgedstar+gather(sum(hitedge(linstar),'all'));
@@ -385,7 +445,8 @@ elseif transpathoptions.fastOLG==0
         % in the raws' own Policy order after the leading N_dref: one storage shape and one edge test then
         % serve every layout (the raws reshape it on entry; their dim orders differ between layouts).
         N_a=prod(n_a);
-        N_dref=max(prod(n_d),1);
+        N_dref=max(prod(n_d),1)*prod(n_a(2:end)); % two endogenous states: the reference is conditional on (d,a2prime) too, see top
+        N_aw=n_a(1); % the window is over the first endogenous state
         N_rest=N_a*N_z*N_e*N_j;
         if isempty(aprimeReferencePath) && (vfoptions.localsearch==1 || vfoptions.localsearchseed==1)
             aprimeReferencePath=zeros(N_dref,N_rest,T-1,'uint16','gpuArray'); % allocated only when a sweep will fill it
@@ -422,6 +483,9 @@ elseif transpathoptions.fastOLG==0
             % Policy is kept in the form where it is just a single-value in (d,a')
 
             PolicyIndexesPath(:,:,:,:,:,T-ttr)=Policy;
+            if transpathoptions.useCustomModelStats==1
+                VPath(:,T-ttr)=reshape(V,[],1); % this sweep's V is (a,z,e,j)
+            end
 
             if vfoptions.localsearch==1
                 % THE EDGE TEST, which drives the ratchet on nlocalsearch (as in InfHorz). The window is
@@ -430,9 +494,9 @@ elseif transpathoptions.fastOLG==0
                 % GRID's own edge is a corner solution, not a too-narrow window, so it does not count.
                 aprimeRefNew=reshape(aprimeRefNew,[N_dref,N_rest]);
                 nls=vfoptions.nlocalsearch;
-                loweredge=min(max(refslot-nls,1),N_a-2*nls);
+                loweredge=min(max(refslot-nls,1),N_aw-2*nls);
                 hitbottom=(aprimeRefNew==loweredge) & (loweredge>1);
-                hittop=(aprimeRefNew==loweredge+2*nls) & (loweredge+2*nls<N_a);
+                hittop=(aprimeRefNew==loweredge+2*nls) & (loweredge+2*nls<N_aw);
                 hitedge=(hitbottom | hittop);
                 lsdiag.nedge=lsdiag.nedge+gather(sum(hitedge,'all'));
                 lsdiag.ntotal=lsdiag.ntotal+numel(refslot);
@@ -442,9 +506,15 @@ elseif transpathoptions.fastOLG==0
                 if N_dref>1
                     dstar=ones(1,N_rest,'gpuArray');
                     dmult=1;
-                    for ll=1:length(n_d)
-                        dstar=dstar+dmult*(reshape(Policy(ll,:),1,N_rest)-1);
-                        dmult=dmult*n_d(ll);
+                    if prod(n_d)>0
+                        for ll=1:length(n_d)
+                            dstar=dstar+dmult*(reshape(Policy(ll,:),1,N_rest)-1);
+                            dmult=dmult*n_d(ll);
+                        end
+                    end
+                    if ~isscalar(n_a)
+                        % two endogenous states: the reference is per (d,a2prime), and a2prime is the channel after d and a1prime
+                        dstar=dstar+dmult*(reshape(Policy((prod(n_d)>0)*length(n_d)+2,:),1,N_rest)-1);
                     end
                     linstar=dstar+N_dref*(0:1:N_rest-1);
                     lsdiag.nedgedstar=lsdiag.nedgedstar+gather(sum(hitedge(linstar),'all'));
@@ -470,7 +540,8 @@ elseif transpathoptions.fastOLG==1
         % in the raws' own Policy order after the leading N_dref: one storage shape and one edge test then
         % serve every layout (the raws reshape it on entry; their dim orders differ between layouts).
         N_a=prod(n_a);
-        N_dref=max(prod(n_d),1);
+        N_dref=max(prod(n_d),1)*prod(n_a(2:end)); % two endogenous states: the reference is conditional on (d,a2prime) too, see top
+        N_aw=n_a(1); % the window is over the first endogenous state
         N_rest=N_a*N_j;
         if isempty(aprimeReferencePath) && (vfoptions.localsearch==1 || vfoptions.localsearchseed==1)
             aprimeReferencePath=zeros(N_dref,N_rest,T-1,'uint16','gpuArray'); % allocated only when a sweep will fill it
@@ -497,6 +568,9 @@ elseif transpathoptions.fastOLG==1
             % Policy is kept in the form where it is just a single-value in (d,a')
 
             PolicyIndexesPath(:,:,:,T-ttr)=Policy;
+            if transpathoptions.useCustomModelStats==1
+                VPath(:,T-ttr)=reshape(permute(reshape(V,[prod(n_a),N_j,max(N_z,1)*max(N_e,1)]),[1,3,2]),[],1); % from fastOLG (a,j,z,e) to (a,z,e,j)
+            end
 
             if vfoptions.localsearch==1
                 % THE EDGE TEST, which drives the ratchet on nlocalsearch (as in InfHorz). The window is
@@ -505,9 +579,9 @@ elseif transpathoptions.fastOLG==1
                 % GRID's own edge is a corner solution, not a too-narrow window, so it does not count.
                 aprimeRefNew=reshape(aprimeRefNew,[N_dref,N_rest]);
                 nls=vfoptions.nlocalsearch;
-                loweredge=min(max(refslot-nls,1),N_a-2*nls);
+                loweredge=min(max(refslot-nls,1),N_aw-2*nls);
                 hitbottom=(aprimeRefNew==loweredge) & (loweredge>1);
-                hittop=(aprimeRefNew==loweredge+2*nls) & (loweredge+2*nls<N_a);
+                hittop=(aprimeRefNew==loweredge+2*nls) & (loweredge+2*nls<N_aw);
                 hitedge=(hitbottom | hittop);
                 lsdiag.nedge=lsdiag.nedge+gather(sum(hitedge,'all'));
                 lsdiag.ntotal=lsdiag.ntotal+numel(refslot);
@@ -517,9 +591,15 @@ elseif transpathoptions.fastOLG==1
                 if N_dref>1
                     dstar=ones(1,N_rest,'gpuArray');
                     dmult=1;
-                    for ll=1:length(n_d)
-                        dstar=dstar+dmult*(reshape(Policy(ll,:),1,N_rest)-1);
-                        dmult=dmult*n_d(ll);
+                    if prod(n_d)>0
+                        for ll=1:length(n_d)
+                            dstar=dstar+dmult*(reshape(Policy(ll,:),1,N_rest)-1);
+                            dmult=dmult*n_d(ll);
+                        end
+                    end
+                    if ~isscalar(n_a)
+                        % two endogenous states: the reference is per (d,a2prime), and a2prime is the channel after d and a1prime
+                        dstar=dstar+dmult*(reshape(Policy((prod(n_d)>0)*length(n_d)+2,:),1,N_rest)-1);
                     end
                     linstar=dstar+N_dref*(0:1:N_rest-1);
                     lsdiag.nedgedstar=lsdiag.nedgedstar+gather(sum(hitedge(linstar),'all'));
@@ -540,7 +620,8 @@ elseif transpathoptions.fastOLG==1
         % in the raws' own Policy order after the leading N_dref: one storage shape and one edge test then
         % serve every layout (the raws reshape it on entry; their dim orders differ between layouts).
         N_a=prod(n_a);
-        N_dref=max(prod(n_d),1);
+        N_dref=max(prod(n_d),1)*prod(n_a(2:end)); % two endogenous states: the reference is conditional on (d,a2prime) too, see top
+        N_aw=n_a(1); % the window is over the first endogenous state
         N_rest=N_a*N_j*N_z;
         if isempty(aprimeReferencePath) && (vfoptions.localsearch==1 || vfoptions.localsearchseed==1)
             aprimeReferencePath=zeros(N_dref,N_rest,T-1,'uint16','gpuArray'); % allocated only when a sweep will fill it
@@ -573,6 +654,9 @@ elseif transpathoptions.fastOLG==1
             % Policy in fastOLG is [N_a,N_j,N_z] and contains the joint-index for (d,aprime)
 
             PolicyIndexesPath(:,:,:,:,T-ttr)=Policy; % fastOLG: so a-by-j-by-z
+            if transpathoptions.useCustomModelStats==1
+                VPath(:,T-ttr)=reshape(permute(reshape(V,[prod(n_a),N_j,max(N_z,1)*max(N_e,1)]),[1,3,2]),[],1); % from fastOLG (a,j,z,e) to (a,z,e,j)
+            end
 
             if vfoptions.localsearch==1
                 % THE EDGE TEST, which drives the ratchet on nlocalsearch (as in InfHorz). The window is
@@ -581,9 +665,9 @@ elseif transpathoptions.fastOLG==1
                 % GRID's own edge is a corner solution, not a too-narrow window, so it does not count.
                 aprimeRefNew=reshape(aprimeRefNew,[N_dref,N_rest]);
                 nls=vfoptions.nlocalsearch;
-                loweredge=min(max(refslot-nls,1),N_a-2*nls);
+                loweredge=min(max(refslot-nls,1),N_aw-2*nls);
                 hitbottom=(aprimeRefNew==loweredge) & (loweredge>1);
-                hittop=(aprimeRefNew==loweredge+2*nls) & (loweredge+2*nls<N_a);
+                hittop=(aprimeRefNew==loweredge+2*nls) & (loweredge+2*nls<N_aw);
                 hitedge=(hitbottom | hittop);
                 lsdiag.nedge=lsdiag.nedge+gather(sum(hitedge,'all'));
                 lsdiag.ntotal=lsdiag.ntotal+numel(refslot);
@@ -593,9 +677,15 @@ elseif transpathoptions.fastOLG==1
                 if N_dref>1
                     dstar=ones(1,N_rest,'gpuArray');
                     dmult=1;
-                    for ll=1:length(n_d)
-                        dstar=dstar+dmult*(reshape(Policy(ll,:),1,N_rest)-1);
-                        dmult=dmult*n_d(ll);
+                    if prod(n_d)>0
+                        for ll=1:length(n_d)
+                            dstar=dstar+dmult*(reshape(Policy(ll,:),1,N_rest)-1);
+                            dmult=dmult*n_d(ll);
+                        end
+                    end
+                    if ~isscalar(n_a)
+                        % two endogenous states: the reference is per (d,a2prime), and a2prime is the channel after d and a1prime
+                        dstar=dstar+dmult*(reshape(Policy((prod(n_d)>0)*length(n_d)+2,:),1,N_rest)-1);
                     end
                     linstar=dstar+N_dref*(0:1:N_rest-1);
                     lsdiag.nedgedstar=lsdiag.nedgedstar+gather(sum(hitedge(linstar),'all'));
@@ -616,7 +706,8 @@ elseif transpathoptions.fastOLG==1
         % in the raws' own Policy order after the leading N_dref: one storage shape and one edge test then
         % serve every layout (the raws reshape it on entry; their dim orders differ between layouts).
         N_a=prod(n_a);
-        N_dref=max(prod(n_d),1);
+        N_dref=max(prod(n_d),1)*prod(n_a(2:end)); % two endogenous states: the reference is conditional on (d,a2prime) too, see top
+        N_aw=n_a(1); % the window is over the first endogenous state
         N_rest=N_a*N_j*N_e;
         if isempty(aprimeReferencePath) && (vfoptions.localsearch==1 || vfoptions.localsearchseed==1)
             aprimeReferencePath=zeros(N_dref,N_rest,T-1,'uint16','gpuArray'); % allocated only when a sweep will fill it
@@ -649,6 +740,9 @@ elseif transpathoptions.fastOLG==1
             % Policy in fastOLG is [N_a,N_j,N_e] and contains the joint-index for (d,aprime)
 
             PolicyIndexesPath(:,:,:,:,T-ttr)=Policy; % fastOLG: so a-by-j-by-z
+            if transpathoptions.useCustomModelStats==1
+                VPath(:,T-ttr)=reshape(permute(reshape(V,[prod(n_a),N_j,max(N_z,1)*max(N_e,1)]),[1,3,2]),[],1); % from fastOLG (a,j,z,e) to (a,z,e,j)
+            end
 
             if vfoptions.localsearch==1
                 % THE EDGE TEST, which drives the ratchet on nlocalsearch (as in InfHorz). The window is
@@ -657,9 +751,9 @@ elseif transpathoptions.fastOLG==1
                 % GRID's own edge is a corner solution, not a too-narrow window, so it does not count.
                 aprimeRefNew=reshape(aprimeRefNew,[N_dref,N_rest]);
                 nls=vfoptions.nlocalsearch;
-                loweredge=min(max(refslot-nls,1),N_a-2*nls);
+                loweredge=min(max(refslot-nls,1),N_aw-2*nls);
                 hitbottom=(aprimeRefNew==loweredge) & (loweredge>1);
-                hittop=(aprimeRefNew==loweredge+2*nls) & (loweredge+2*nls<N_a);
+                hittop=(aprimeRefNew==loweredge+2*nls) & (loweredge+2*nls<N_aw);
                 hitedge=(hitbottom | hittop);
                 lsdiag.nedge=lsdiag.nedge+gather(sum(hitedge,'all'));
                 lsdiag.ntotal=lsdiag.ntotal+numel(refslot);
@@ -669,9 +763,15 @@ elseif transpathoptions.fastOLG==1
                 if N_dref>1
                     dstar=ones(1,N_rest,'gpuArray');
                     dmult=1;
-                    for ll=1:length(n_d)
-                        dstar=dstar+dmult*(reshape(Policy(ll,:),1,N_rest)-1);
-                        dmult=dmult*n_d(ll);
+                    if prod(n_d)>0
+                        for ll=1:length(n_d)
+                            dstar=dstar+dmult*(reshape(Policy(ll,:),1,N_rest)-1);
+                            dmult=dmult*n_d(ll);
+                        end
+                    end
+                    if ~isscalar(n_a)
+                        % two endogenous states: the reference is per (d,a2prime), and a2prime is the channel after d and a1prime
+                        dstar=dstar+dmult*(reshape(Policy((prod(n_d)>0)*length(n_d)+2,:),1,N_rest)-1);
                     end
                     linstar=dstar+N_dref*(0:1:N_rest-1);
                     lsdiag.nedgedstar=lsdiag.nedgedstar+gather(sum(hitedge(linstar),'all'));
@@ -692,7 +792,8 @@ elseif transpathoptions.fastOLG==1
         % in the raws' own Policy order after the leading N_dref: one storage shape and one edge test then
         % serve every layout (the raws reshape it on entry; their dim orders differ between layouts).
         N_a=prod(n_a);
-        N_dref=max(prod(n_d),1);
+        N_dref=max(prod(n_d),1)*prod(n_a(2:end)); % two endogenous states: the reference is conditional on (d,a2prime) too, see top
+        N_aw=n_a(1); % the window is over the first endogenous state
         N_rest=N_a*N_j*N_z*N_e;
         if isempty(aprimeReferencePath) && (vfoptions.localsearch==1 || vfoptions.localsearchseed==1)
             aprimeReferencePath=zeros(N_dref,N_rest,T-1,'uint16','gpuArray'); % allocated only when a sweep will fill it
@@ -729,6 +830,9 @@ elseif transpathoptions.fastOLG==1
             % Policy in fastOLG is [N_a,N_j,N_z,N_e] and contains the joint-index for (d,aprime)
 
             PolicyIndexesPath(:,:,:,:,:,T-ttr)=Policy; % fastOLG: so a-by-j-by-z-by-e
+            if transpathoptions.useCustomModelStats==1
+                VPath(:,T-ttr)=reshape(permute(reshape(V,[prod(n_a),N_j,max(N_z,1)*max(N_e,1)]),[1,3,2]),[],1); % from fastOLG (a,j,z,e) to (a,z,e,j)
+            end
 
             if vfoptions.localsearch==1
                 % THE EDGE TEST, which drives the ratchet on nlocalsearch (as in InfHorz). The window is
@@ -737,9 +841,9 @@ elseif transpathoptions.fastOLG==1
                 % GRID's own edge is a corner solution, not a too-narrow window, so it does not count.
                 aprimeRefNew=reshape(aprimeRefNew,[N_dref,N_rest]);
                 nls=vfoptions.nlocalsearch;
-                loweredge=min(max(refslot-nls,1),N_a-2*nls);
+                loweredge=min(max(refslot-nls,1),N_aw-2*nls);
                 hitbottom=(aprimeRefNew==loweredge) & (loweredge>1);
-                hittop=(aprimeRefNew==loweredge+2*nls) & (loweredge+2*nls<N_a);
+                hittop=(aprimeRefNew==loweredge+2*nls) & (loweredge+2*nls<N_aw);
                 hitedge=(hitbottom | hittop);
                 lsdiag.nedge=lsdiag.nedge+gather(sum(hitedge,'all'));
                 lsdiag.ntotal=lsdiag.ntotal+numel(refslot);
@@ -749,9 +853,15 @@ elseif transpathoptions.fastOLG==1
                 if N_dref>1
                     dstar=ones(1,N_rest,'gpuArray');
                     dmult=1;
-                    for ll=1:length(n_d)
-                        dstar=dstar+dmult*(reshape(Policy(ll,:),1,N_rest)-1);
-                        dmult=dmult*n_d(ll);
+                    if prod(n_d)>0
+                        for ll=1:length(n_d)
+                            dstar=dstar+dmult*(reshape(Policy(ll,:),1,N_rest)-1);
+                            dmult=dmult*n_d(ll);
+                        end
+                    end
+                    if ~isscalar(n_a)
+                        % two endogenous states: the reference is per (d,a2prime), and a2prime is the channel after d and a1prime
+                        dstar=dstar+dmult*(reshape(Policy((prod(n_d)>0)*length(n_d)+2,:),1,N_rest)-1);
                     end
                     linstar=dstar+N_dref*(0:1:N_rest-1);
                     lsdiag.nedgedstar=lsdiag.nedgedstar+gather(sum(hitedge(linstar),'all'));

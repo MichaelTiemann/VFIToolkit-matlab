@@ -47,14 +47,14 @@ pi_e_J=shiftdim(pi_e_J,-2); % Move to third dimension
 %% j=N_j
 
 % Create a vector containing all the return function parameters (in order)
-ReturnFnParamsVec=CreateVectorFromParams(Parameters, ReturnFnParamNames,N_j);
-TemptationFnParamsVec=CreateVectorFromParams(Parameters, TemptationFnParamNames,N_j);
+ReturnFnParamsCell=CreateCellFromParams(Parameters, ReturnFnParamNames,N_j);
+TemptationFnParamsCell=CreateCellFromParams(Parameters, TemptationFnParamNames,N_j);
 
 if ~isfield(vfoptions,'V_Jplus1')
     if vfoptions.lowmemory==0
 
-        ReturnMatrix=CreateReturnFnMatrix_Disc_e(ReturnFn, n_d2, n_a, n_semiz, n_e, d2_gridvals, a_grid, semiz_gridvals_J(:,:,N_j), e_gridvals_J(:,:,N_j), ReturnFnParamsVec,0);
-        TemptationMatrix=CreateReturnFnMatrix_Disc_e(TemptationFn, n_d2, n_a, n_semiz, n_e, d2_gridvals, a_grid, semiz_gridvals_J(:,:,N_j), e_gridvals_J(:,:,N_j), TemptationFnParamsVec,0);
+        ReturnMatrix=CreateReturnFnMatrix_Disc_e(ReturnFn, n_d2, n_a, n_semiz, n_e, d2_gridvals, a_grid, semiz_gridvals_J(:,:,N_j), e_gridvals_J(:,:,N_j), ReturnFnParamsCell,0);
+        TemptationMatrix=CreateReturnFnMatrix_Disc_e(TemptationFn, n_d2, n_a, n_semiz, n_e, d2_gridvals, a_grid, semiz_gridvals_J(:,:,N_j), e_gridvals_J(:,:,N_j), TemptationFnParamsCell,0);
         MostTempting=max(TemptationMatrix,[],1); % full (d2,aprime) choice set
         %Calc the max and it's index
         [Vtemp,maxindex]=max(ReturnMatrix+TemptationMatrix,[],1);
@@ -67,8 +67,8 @@ if ~isfield(vfoptions,'V_Jplus1')
 
         for e_c=1:N_e
             e_val=e_gridvals_J(e_c,:,N_j);
-            ReturnMatrix_e=CreateReturnFnMatrix_Disc_e(ReturnFn, n_d2, n_a, n_semiz, special_n_e, d2_gridvals, a_grid, semiz_gridvals_J(:,:,N_j), e_val, ReturnFnParamsVec,0);
-            TemptationMatrix_e=CreateReturnFnMatrix_Disc_e(TemptationFn, n_d2, n_a, n_semiz, special_n_e, d2_gridvals, a_grid, semiz_gridvals_J(:,:,N_j), e_val, TemptationFnParamsVec,0);
+            ReturnMatrix_e=CreateReturnFnMatrix_Disc_e(ReturnFn, n_d2, n_a, n_semiz, special_n_e, d2_gridvals, a_grid, semiz_gridvals_J(:,:,N_j), e_val, ReturnFnParamsCell,0);
+            TemptationMatrix_e=CreateReturnFnMatrix_Disc_e(TemptationFn, n_d2, n_a, n_semiz, special_n_e, d2_gridvals, a_grid, semiz_gridvals_J(:,:,N_j), e_val, TemptationFnParamsCell,0);
             MostTempting_e=max(TemptationMatrix_e,[],1); % full (d2,aprime) choice set
             %Calc the max and it's index
             [Vtemp,maxindex]=max(ReturnMatrix_e+TemptationMatrix_e,[],1);
@@ -84,8 +84,8 @@ if ~isfield(vfoptions,'V_Jplus1')
             semiz_val=semiz_gridvals_J(semiz_c,:,N_j);
             for e_c=1:N_e
                 e_val=e_gridvals_J(e_c,:,N_j);
-                ReturnMatrix_semize=CreateReturnFnMatrix_Disc_e(ReturnFn, n_d2, n_a, special_n_semiz, special_n_e, d2_gridvals, a_grid, semiz_val, e_val, ReturnFnParamsVec,0);
-                TemptationMatrix_semize=CreateReturnFnMatrix_Disc_e(TemptationFn, n_d2, n_a, special_n_semiz, special_n_e, d2_gridvals, a_grid, semiz_val, e_val, TemptationFnParamsVec,0);
+                ReturnMatrix_semize=CreateReturnFnMatrix_Disc_e(ReturnFn, n_d2, n_a, special_n_semiz, special_n_e, d2_gridvals, a_grid, semiz_val, e_val, ReturnFnParamsCell,0);
+                TemptationMatrix_semize=CreateReturnFnMatrix_Disc_e(TemptationFn, n_d2, n_a, special_n_semiz, special_n_e, d2_gridvals, a_grid, semiz_val, e_val, TemptationFnParamsCell,0);
                 MostTempting_semize=max(TemptationMatrix_semize,[],1); % full (d2,aprime) choice set
                 %Calc the max and it's index
                 [Vtemp,maxindex]=max(ReturnMatrix_semize+TemptationMatrix_semize,[],1);
@@ -108,14 +108,17 @@ else
             d2_val=d2_gridvals(d2_c,:);
             pi_semiz=pi_semiz_J(:,:,d2_c,N_j);
 
-            ReturnMatrix_d2=CreateReturnFnMatrix_Disc_e(ReturnFn, special_n_d2, n_a, n_semiz,n_e, d2_val, a_grid, semiz_gridvals_J(:,:,N_j), e_gridvals_J(:,:,N_j), ReturnFnParamsVec,0);
+            ReturnMatrix_d2=CreateReturnFnMatrix_Disc_e(ReturnFn, special_n_d2, n_a, n_semiz,n_e, d2_val, a_grid, semiz_gridvals_J(:,:,N_j), e_gridvals_J(:,:,N_j), ReturnFnParamsCell,0);
             % (d,aprime,a,z)
-            TemptationMatrix_d2=CreateReturnFnMatrix_Disc_e(TemptationFn, special_n_d2, n_a, n_semiz,n_e, d2_val, a_grid, semiz_gridvals_J(:,:,N_j), e_gridvals_J(:,:,N_j), TemptationFnParamsVec,0);
+            TemptationMatrix_d2=CreateReturnFnMatrix_Disc_e(TemptationFn, special_n_d2, n_a, n_semiz,n_e, d2_val, a_grid, semiz_gridvals_J(:,:,N_j), e_gridvals_J(:,:,N_j), TemptationFnParamsCell,0);
             MostTempting_ford2_jj(:,:,:,d2_c)=shiftdim(max(TemptationMatrix_d2,[],1),1); % full aprime for this d2
 
-            EV_d2=EV.*shiftdim(pi_semiz',-1);
-            EV_d2(isnan(EV_d2))=0; %multiplications of -Inf with 0 gives NaN, this replaces them with zeros (as the zeros come from the transition probabilities)
-            EV_d2=sum(EV_d2,2); % sum over z', leaving a singular second dimension
+            EVinf=(EV==-Inf);
+            EV_d2=EV;
+            EV_d2(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
+            EV_d2=EV_d2*pi_semiz';
+            EV_d2(EVinf*(pi_semiz'>0)>0)=-Inf; % exact -Inf restoration
+            EV_d2=reshape(EV_d2,[N_a,1,N_semiz]); % sum over z', leaving a singular second dimension
 
             entireRHS=ReturnMatrix_d2+TemptationMatrix_d2+DiscountFactorParamsVec*EV_d2; %repmat(entireEV,1,N_a,1);
 
@@ -138,15 +141,18 @@ else
             d2_val=d2_gridvals(d2_c,:);
             pi_semiz=pi_semiz_J(:,:,d2_c,N_j);
 
-            EV_d2=EV.*shiftdim(pi_semiz',-1);
-            EV_d2(isnan(EV_d2))=0; %multiplications of -Inf with 0 gives NaN, this replaces them with zeros (as the zeros come from the transition probabilities)
-            EV_d2=sum(EV_d2,2); % sum over z', leaving a singular second dimension
+            EVinf=(EV==-Inf);
+            EV_d2=EV;
+            EV_d2(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
+            EV_d2=EV_d2*pi_semiz';
+            EV_d2(EVinf*(pi_semiz'>0)>0)=-Inf; % exact -Inf restoration
+            EV_d2=reshape(EV_d2,[N_a,1,N_semiz]); % sum over z', leaving a singular second dimension
 
             for e_c=1:N_e
                 e_val=e_gridvals_J(e_c,:,N_j);
-                ReturnMatrix_d2e=CreateReturnFnMatrix_Disc_e(ReturnFn, special_n_d2, n_a, n_semiz,special_n_e, d2_val, a_grid, semiz_gridvals_J(:,:,N_j), e_val, ReturnFnParamsVec,0);
+                ReturnMatrix_d2e=CreateReturnFnMatrix_Disc_e(ReturnFn, special_n_d2, n_a, n_semiz,special_n_e, d2_val, a_grid, semiz_gridvals_J(:,:,N_j), e_val, ReturnFnParamsCell,0);
                 % (d,aprime,a,z)
-                TemptationMatrix_d2e=CreateReturnFnMatrix_Disc_e(TemptationFn, special_n_d2, n_a, n_semiz,special_n_e, d2_val, a_grid, semiz_gridvals_J(:,:,N_j), e_val, TemptationFnParamsVec,0);
+                TemptationMatrix_d2e=CreateReturnFnMatrix_Disc_e(TemptationFn, special_n_d2, n_a, n_semiz,special_n_e, d2_val, a_grid, semiz_gridvals_J(:,:,N_j), e_val, TemptationFnParamsCell,0);
                 MostTempting_ford2_jj(:,:,e_c,d2_c)=shiftdim(max(TemptationMatrix_d2e,[],1),1); % full aprime for this d2
 
                 entireRHSe=ReturnMatrix_d2e+TemptationMatrix_d2e+DiscountFactorParamsVec*EV_d2; %repmat(entireEV,1,N_a,1);
@@ -178,8 +184,8 @@ else
 
                 for e_c=1:N_e
                     e_val=e_gridvals_J(e_c,:,N_j);
-                    ReturnMatrix_d2semize=CreateReturnFnMatrix_Disc_e(ReturnFn, special_n_d2, n_a, special_n_semiz, special_n_e, d2_val, a_grid, semiz_val, e_val, ReturnFnParamsVec,0);
-                    TemptationMatrix_d2semize=CreateReturnFnMatrix_Disc_e(TemptationFn, special_n_d2, n_a, special_n_semiz, special_n_e, d2_val, a_grid, semiz_val, e_val, TemptationFnParamsVec,0);
+                    ReturnMatrix_d2semize=CreateReturnFnMatrix_Disc_e(ReturnFn, special_n_d2, n_a, special_n_semiz, special_n_e, d2_val, a_grid, semiz_val, e_val, ReturnFnParamsCell,0);
+                    TemptationMatrix_d2semize=CreateReturnFnMatrix_Disc_e(TemptationFn, special_n_d2, n_a, special_n_semiz, special_n_e, d2_val, a_grid, semiz_val, e_val, TemptationFnParamsCell,0);
                     MostTempting_ford2_jj(:,semiz_c,e_c,d2_c)=max(TemptationMatrix_d2semize,[],1); % full aprime for this d2
 
                     entireRHS=ReturnMatrix_d2semize+TemptationMatrix_d2semize+DiscountFactorParamsVec*EV_d2semiz;
@@ -208,8 +214,8 @@ for reverse_j=1:N_j-1
     end
 
     % Create a vector containing all the return function parameters (in order)
-    ReturnFnParamsVec=CreateVectorFromParams(Parameters, ReturnFnParamNames,jj);
-    TemptationFnParamsVec=CreateVectorFromParams(Parameters, TemptationFnParamNames,jj);
+    ReturnFnParamsCell=CreateCellFromParams(Parameters, ReturnFnParamNames,jj);
+    TemptationFnParamsCell=CreateCellFromParams(Parameters, TemptationFnParamNames,jj);
     DiscountFactorParamsVec=CreateVectorFromParams(Parameters, DiscountFactorParamNames,jj);
     DiscountFactorParamsVec=prod(DiscountFactorParamsVec);
 
@@ -220,14 +226,17 @@ for reverse_j=1:N_j-1
             d2_val=d2_gridvals(d2_c,:);
             pi_semiz=pi_semiz_J(:,:,d2_c,jj);
 
-            ReturnMatrix_d2=CreateReturnFnMatrix_Disc_e(ReturnFn, special_n_d2, n_a, n_semiz,n_e, d2_val, a_grid, semiz_gridvals_J(:,:,jj), e_gridvals_J(:,:,jj), ReturnFnParamsVec,0);
+            ReturnMatrix_d2=CreateReturnFnMatrix_Disc_e(ReturnFn, special_n_d2, n_a, n_semiz,n_e, d2_val, a_grid, semiz_gridvals_J(:,:,jj), e_gridvals_J(:,:,jj), ReturnFnParamsCell,0);
             % (d,aprime,a,z)
-            TemptationMatrix_d2=CreateReturnFnMatrix_Disc_e(TemptationFn, special_n_d2, n_a, n_semiz,n_e, d2_val, a_grid, semiz_gridvals_J(:,:,jj), e_gridvals_J(:,:,jj), TemptationFnParamsVec,0);
+            TemptationMatrix_d2=CreateReturnFnMatrix_Disc_e(TemptationFn, special_n_d2, n_a, n_semiz,n_e, d2_val, a_grid, semiz_gridvals_J(:,:,jj), e_gridvals_J(:,:,jj), TemptationFnParamsCell,0);
             MostTempting_ford2_jj(:,:,:,d2_c)=shiftdim(max(TemptationMatrix_d2,[],1),1); % full aprime for this d2
 
-            EV_d2=EV.*shiftdim(pi_semiz',-1);
-            EV_d2(isnan(EV_d2))=0; %multiplications of -Inf with 0 gives NaN, this replaces them with zeros (as the zeros come from the transition probabilities)
-            EV_d2=sum(EV_d2,2); % sum over z', leaving a singular second dimension
+            EVinf=(EV==-Inf);
+            EV_d2=EV;
+            EV_d2(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
+            EV_d2=EV_d2*pi_semiz';
+            EV_d2(EVinf*(pi_semiz'>0)>0)=-Inf; % exact -Inf restoration
+            EV_d2=reshape(EV_d2,[N_a,1,N_semiz]); % sum over z', leaving a singular second dimension
 
             entireRHS=ReturnMatrix_d2+TemptationMatrix_d2+DiscountFactorParamsVec*EV_d2;
 
@@ -252,14 +261,17 @@ for reverse_j=1:N_j-1
             pi_semiz=pi_semiz_J(:,:,d2_c,jj);
 
             % Calc the condl expectation term (except beta), which depends on z but not on control variables
-            EV_d2=EV.*shiftdim(pi_semiz',-1);
-            EV_d2(isnan(EV_d2))=0; %multiplications of -Inf with 0 gives NaN, this replaces them with zeros (as the zeros come from the transition probabilities)
-            EV_d2=sum(EV_d2,2);
+            EVinf=(EV==-Inf);
+            EV_d2=EV;
+            EV_d2(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
+            EV_d2=EV_d2*pi_semiz';
+            EV_d2(EVinf*(pi_semiz'>0)>0)=-Inf; % exact -Inf restoration
+            EV_d2=reshape(EV_d2,[N_a,1,N_semiz]);
 
             for e_c=1:N_e
                 e_val=e_gridvals_J(e_c,:,jj);
-                ReturnMatrix_d2e=CreateReturnFnMatrix_Disc_e(ReturnFn, special_n_d2, n_a, n_semiz, special_n_e, d2_val, a_grid, semiz_gridvals_J(:,:,jj), e_val, ReturnFnParamsVec,0);
-                TemptationMatrix_d2e=CreateReturnFnMatrix_Disc_e(TemptationFn, special_n_d2, n_a, n_semiz, special_n_e, d2_val, a_grid, semiz_gridvals_J(:,:,jj), e_val, TemptationFnParamsVec,0);
+                ReturnMatrix_d2e=CreateReturnFnMatrix_Disc_e(ReturnFn, special_n_d2, n_a, n_semiz, special_n_e, d2_val, a_grid, semiz_gridvals_J(:,:,jj), e_val, ReturnFnParamsCell,0);
+                TemptationMatrix_d2e=CreateReturnFnMatrix_Disc_e(TemptationFn, special_n_d2, n_a, n_semiz, special_n_e, d2_val, a_grid, semiz_gridvals_J(:,:,jj), e_val, TemptationFnParamsCell,0);
                 MostTempting_ford2_jj(:,:,e_c,d2_c)=max(TemptationMatrix_d2e,[],1); % full aprime for this d2
 
                 entireRHS_e=ReturnMatrix_d2e+TemptationMatrix_d2e+DiscountFactorParamsVec*EV_d2;
@@ -291,8 +303,8 @@ for reverse_j=1:N_j-1
 
                 for e_c=1:N_e
                     e_val=e_gridvals_J(e_c,:,jj);
-                    ReturnMatrix_d2semize=CreateReturnFnMatrix_Disc_e(ReturnFn, special_n_d2, n_a, special_n_semiz, special_n_e, d2_val, a_grid, semiz_val, e_val, ReturnFnParamsVec,0);
-                    TemptationMatrix_d2semize=CreateReturnFnMatrix_Disc_e(TemptationFn, special_n_d2, n_a, special_n_semiz, special_n_e, d2_val, a_grid, semiz_val, e_val, TemptationFnParamsVec,0);
+                    ReturnMatrix_d2semize=CreateReturnFnMatrix_Disc_e(ReturnFn, special_n_d2, n_a, special_n_semiz, special_n_e, d2_val, a_grid, semiz_val, e_val, ReturnFnParamsCell,0);
+                    TemptationMatrix_d2semize=CreateReturnFnMatrix_Disc_e(TemptationFn, special_n_d2, n_a, special_n_semiz, special_n_e, d2_val, a_grid, semiz_val, e_val, TemptationFnParamsCell,0);
                     MostTempting_ford2_jj(:,semiz_c,e_c,d2_c)=max(TemptationMatrix_d2semize,[],1); % full aprime for this d2
 
                     entireRHS=ReturnMatrix_d2semize+TemptationMatrix_d2semize+DiscountFactorParamsVec*EV_d2semiz;

@@ -81,7 +81,7 @@ bothz_offset=N_a*reshape(0:N_bothz-1,[1,1,N_bothz]);
 %% j=N_j
 
 % Create a vector containing all the return function parameters (in order)
-ReturnFnParamsVec=CreateVectorFromParams(Parameters, ReturnFnParamNames,N_j);
+ReturnFnParamsCell=CreateCellFromParams(Parameters, ReturnFnParamNames,N_j);
 
 if ~isfield(vfoptions,'V_Jplus1')
     if vfoptions.lowmemory==0
@@ -90,7 +90,7 @@ if ~isfield(vfoptions,'V_Jplus1')
             d123_gridvals_val=[d12_gridvals,repelem(d3_grid(d3_c),N_d12,1)];
 
             % n-Monotonicity
-            ReturnMatrix_ii=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,vfoptions.level1n,n_a2,n_bothz, d123_gridvals_val, a1_gridvals, a1_gridvals(level1ii), a2_gridvals, bothz_gridvals_J(:,:,N_j), ReturnFnParamsVec,1,0); % Level=1, Refine=0
+            ReturnMatrix_ii=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,vfoptions.level1n,n_a2,n_bothz, d123_gridvals_val, a1_gridvals, a1_gridvals(level1ii), a2_gridvals, bothz_gridvals_J(:,:,N_j), ReturnFnParamsCell,1,0); % Level=1, Refine=0
 
             % First, we want a1prime conditional on (d,1,a)
             [~,maxindex1]=max(ReturnMatrix_ii,[],2);
@@ -107,7 +107,7 @@ if ~isfield(vfoptions,'V_Jplus1')
                     % loweredge is n_d12-by-1-by-1-by-n_a2-by-n_bothz
                     a1primeindexes=loweredge+(0:1:maxgap(ii));
                     % aprime possibilities are n_d12-by-maxgap(ii)+1-by-1-by-n_a2-by-n_bothz
-                    ReturnMatrix_ii=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],maxgap(ii)+1,level1iidiff(ii),n_a2,n_bothz, d123_gridvals_val, a1_gridvals(a1primeindexes), a1_gridvals(level1ii(ii)+1:level1ii(ii+1)-1), a2_gridvals, bothz_gridvals_J(:,:,N_j), ReturnFnParamsVec,3,0); % Level=3, Refine=0
+                    ReturnMatrix_ii=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],maxgap(ii)+1,level1iidiff(ii),n_a2,n_bothz, d123_gridvals_val, a1_gridvals(a1primeindexes), a1_gridvals(level1ii(ii)+1:level1ii(ii+1)-1), a2_gridvals, bothz_gridvals_J(:,:,N_j), ReturnFnParamsCell,3,0); % Level=3, Refine=0
                     [~,maxindex]=max(ReturnMatrix_ii,[],2);
                     midpoint_alt(:,1,curraindex,:,:)=maxindex+(loweredge-1);
                 else
@@ -121,7 +121,7 @@ if ~isfield(vfoptions,'V_Jplus1')
             % midpoint_alt is n_d12-1-by-n_a1-by-n_a2-by-n_bothz
             a1primeindexesfine=(midpoint_alt+(midpoint_alt-1)*n2short)+(-n2short-1:1:1+n2short); % aprime points either side of midpoint_alt
             % aprime possibilities are n_d12-by-n2long-by-n_a1-by-n_a2-by-n_bothz
-            ReturnMatrix_ii=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n2long,n_a1,n_a2,n_bothz, d123_gridvals_val, a1prime_grid(a1primeindexesfine), a1_gridvals, a2_gridvals, bothz_gridvals_J(:,:,N_j), ReturnFnParamsVec,2,0); % [N_d12,N_a1prime,N_a1,N_a2,N_bothz]; Level=2, Refine=0
+            ReturnMatrix_ii=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n2long,n_a1,n_a2,n_bothz, d123_gridvals_val, a1prime_grid(a1primeindexesfine), a1_gridvals, a2_gridvals, bothz_gridvals_J(:,:,N_j), ReturnFnParamsCell,2,0); % [N_d12,N_a1prime,N_a1,N_a2,N_bothz]; Level=2, Refine=0
             [Vtempii,maxindexL2]=max(ReturnMatrix_ii,[],1);
             V_ford3_alt(:,:,d3_c)=shiftdim(Vtempii,1);
             d_ind=rem(maxindexL2-1,N_d12)+1;
@@ -150,7 +150,7 @@ if ~isfield(vfoptions,'V_Jplus1')
                 z_valblock=bothz_gridvals_J(semizblock,:,N_j);
 
                 % n-Monotonicity
-                ReturnMatrix_ii_z=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,vfoptions.level1n,n_a2,[n_semiz,ones(1,length(n_z))], d123_gridvals_val, a1_gridvals, a1_gridvals(level1ii), a2_gridvals, z_valblock, ReturnFnParamsVec,1,0); % Level=1, Refine=0
+                ReturnMatrix_ii_z=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,vfoptions.level1n,n_a2,[n_semiz,ones(1,length(n_z))], d123_gridvals_val, a1_gridvals, a1_gridvals(level1ii), a2_gridvals, z_valblock, ReturnFnParamsCell,1,0); % Level=1, Refine=0
 
                 % First, we want a1prime conditional on (d,1,a)
                 [~,maxindex1]=max(ReturnMatrix_ii_z,[],2);
@@ -167,7 +167,7 @@ if ~isfield(vfoptions,'V_Jplus1')
                         % loweredge is n_d12-by-1-by-1-by-n_a2-by-n_semiz
                         a1primeindexes=loweredge+(0:1:maxgap(ii));
                         % aprime possibilities are n_d12-by-maxgap(ii)+1-by-1-by-n_a2-by-n_semiz
-                        ReturnMatrix_ii_z=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],maxgap(ii)+1,level1iidiff(ii),n_a2,[n_semiz,ones(1,length(n_z))], d123_gridvals_val, a1_gridvals(a1primeindexes), a1_gridvals(level1ii(ii)+1:level1ii(ii+1)-1), a2_gridvals, z_valblock, ReturnFnParamsVec,3,0); % Level=3, Refine=0
+                        ReturnMatrix_ii_z=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],maxgap(ii)+1,level1iidiff(ii),n_a2,[n_semiz,ones(1,length(n_z))], d123_gridvals_val, a1_gridvals(a1primeindexes), a1_gridvals(level1ii(ii)+1:level1ii(ii+1)-1), a2_gridvals, z_valblock, ReturnFnParamsCell,3,0); % Level=3, Refine=0
                         [~,maxindex]=max(ReturnMatrix_ii_z,[],2);
                         midpoint_alt(:,1,curraindex,:,:)=maxindex+(loweredge-1);
                     else
@@ -181,7 +181,7 @@ if ~isfield(vfoptions,'V_Jplus1')
                 % midpoint_alt is n_d12-1-by-n_a1-by-n_a2-by-n_semiz
                 a1primeindexesfine=(midpoint_alt+(midpoint_alt-1)*n2short)+(-n2short-1:1:1+n2short); % aprime points either side of midpoint_alt
                 % aprime possibilities are n_d12-by-n2long-by-n_a1-by-n_a2-by-n_semiz
-                ReturnMatrix_ii_z=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n2long,n_a1,n_a2,[n_semiz,ones(1,length(n_z))], d123_gridvals_val, a1prime_grid(a1primeindexesfine), a1_gridvals, a2_gridvals, z_valblock, ReturnFnParamsVec,2,0); % [N_d12,N_a1prime,N_a1,N_a2,N_semiz]; Level=2, Refine=0
+                ReturnMatrix_ii_z=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n2long,n_a1,n_a2,[n_semiz,ones(1,length(n_z))], d123_gridvals_val, a1prime_grid(a1primeindexesfine), a1_gridvals, a2_gridvals, z_valblock, ReturnFnParamsCell,2,0); % [N_d12,N_a1prime,N_a1,N_a2,N_semiz]; Level=2, Refine=0
                 [Vtempii,maxindexL2]=max(ReturnMatrix_ii_z,[],1);
                 V_ford3_alt(:,semizblock,d3_c)=shiftdim(Vtempii,1);
                 d_ind=rem(maxindexL2-1,N_d12)+1;
@@ -211,7 +211,7 @@ if ~isfield(vfoptions,'V_Jplus1')
                 z_val=bothz_gridvals_J(z_c,:,N_j);
 
                 % n-Monotonicity
-                ReturnMatrix_ii_z=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,vfoptions.level1n,n_a2,special_n_bothz, d123_gridvals_val, a1_gridvals, a1_gridvals(level1ii), a2_gridvals, z_val, ReturnFnParamsVec,1,0); % Level=1, Refine=0
+                ReturnMatrix_ii_z=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,vfoptions.level1n,n_a2,special_n_bothz, d123_gridvals_val, a1_gridvals, a1_gridvals(level1ii), a2_gridvals, z_val, ReturnFnParamsCell,1,0); % Level=1, Refine=0
 
                 % First, we want a1prime conditional on (d,1,a)
                 [~,maxindex1]=max(ReturnMatrix_ii_z,[],2);
@@ -228,7 +228,7 @@ if ~isfield(vfoptions,'V_Jplus1')
                         % loweredge is n_d12-by-1-by-1-by-n_a2
                         a1primeindexes=loweredge+(0:1:maxgap(ii));
                         % aprime possibilities are n_d12-by-maxgap(ii)+1-by-1-by-n_a2
-                        ReturnMatrix_ii_z=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],maxgap(ii)+1,level1iidiff(ii),n_a2,special_n_bothz, d123_gridvals_val, a1_gridvals(a1primeindexes), a1_gridvals(level1ii(ii)+1:level1ii(ii+1)-1), a2_gridvals, z_val, ReturnFnParamsVec,3,0); % Level=3, Refine=0
+                        ReturnMatrix_ii_z=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],maxgap(ii)+1,level1iidiff(ii),n_a2,special_n_bothz, d123_gridvals_val, a1_gridvals(a1primeindexes), a1_gridvals(level1ii(ii)+1:level1ii(ii+1)-1), a2_gridvals, z_val, ReturnFnParamsCell,3,0); % Level=3, Refine=0
                         [~,maxindex]=max(ReturnMatrix_ii_z,[],2);
                         midpoint_alt(:,1,curraindex,:)=maxindex+(loweredge-1);
                     else
@@ -242,7 +242,7 @@ if ~isfield(vfoptions,'V_Jplus1')
                 % midpoint_alt is n_d12-1-by-n_a1-by-n_a2
                 a1primeindexesfine=(midpoint_alt+(midpoint_alt-1)*n2short)+(-n2short-1:1:1+n2short); % aprime points either side of midpoint_alt
                 % aprime possibilities are n_d12-by-n2long-by-n_a1-by-n_a2
-                ReturnMatrix_ii=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n2long,n_a1,n_a2,special_n_bothz, d123_gridvals_val, a1prime_grid(a1primeindexesfine), a1_gridvals, a2_gridvals, z_val, ReturnFnParamsVec,2,0); % [N_d12,N_a1prime,N_a1,N_a2]; Level=2, Refine=0
+                ReturnMatrix_ii=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n2long,n_a1,n_a2,special_n_bothz, d123_gridvals_val, a1prime_grid(a1primeindexesfine), a1_gridvals, a2_gridvals, z_val, ReturnFnParamsCell,2,0); % [N_d12,N_a1prime,N_a1,N_a2]; Level=2, Refine=0
                 [Vtempii,maxindexL2]=max(ReturnMatrix_ii,[],1);
                 V_ford3_alt(:,z_c,d3_c)=shiftdim(Vtempii,1);
                 d_ind=rem(maxindexL2-1,N_d12)+1;
@@ -303,9 +303,12 @@ else
             d123_gridvals_val=[d12_gridvals,repelem(d3_grid(d3_c),N_d12,1)];
             pi_bothz=kron(pi_z_J(:,:,N_j),pi_semiz_J(:,:,d3_c,N_j));
 
-            EV=V_Jplus1.*shiftdim(pi_bothz',-1);
-            EV(isnan(EV))=0; % multiplications of -Inf with 0 gives NaN, this replaces them with zeros (as the zeros come from the transition probabilities)
-            EV=sum(EV,2); % sum over z', leaving a singular second dimension
+            EVinf=(V_Jplus1==-Inf);
+            EV=V_Jplus1;
+            EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
+            EV=EV*pi_bothz';
+            EV(EVinf*(pi_bothz'>0)>0)=-Inf; % exact -Inf restoration
+            EV=reshape(EV,[N_a,1,N_bothz]); % contract over z', leaving a singular second dimension
             EV_2D=reshape(EV,[N_a,N_bothz]);
 
             % Linear-indexing lookup
@@ -338,7 +341,7 @@ else
             % n-Monotonicity
 
             % --- alt pass ---
-            ReturnMatrix_ii_d3_alt=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,vfoptions.level1n,n_a2,n_bothz, d123_gridvals_val, a1_gridvals, a1_gridvals(level1ii), a2_gridvals, bothz_gridvals_J(:,:,N_j), ReturnFnParamsVec,1,0); % Level=1, Refine=0
+            ReturnMatrix_ii_d3_alt=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,vfoptions.level1n,n_a2,n_bothz, d123_gridvals_val, a1_gridvals, a1_gridvals(level1ii), a2_gridvals, bothz_gridvals_J(:,:,N_j), ReturnFnParamsCell,1,0); % Level=1, Refine=0
 
             entireRHS_ii_d3_alt=ReturnMatrix_ii_d3_alt+repelem(DiscountedEV_alt,N_d1,1,1,1,1);
 
@@ -357,7 +360,7 @@ else
                     % loweredge_alt is n_d12-by-1-by-1-by-n_a2-by-n_bothz
                     a1primeindexes_alt=loweredge_alt+(0:1:maxgap_alt(ii));
                     % aprime possibilities are n_d12-by-maxgap_alt(ii)+1-by-1-by-n_a2-by-n_bothz
-                    ReturnMatrix_ii_d3_alt=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],maxgap_alt(ii)+1,level1iidiff(ii),n_a2,n_bothz, d123_gridvals_val, a1_gridvals(a1primeindexes_alt), a1_gridvals(level1ii(ii)+1:level1ii(ii+1)-1), a2_gridvals, bothz_gridvals_J(:,:,N_j), ReturnFnParamsVec,3,0); % Level=3, Refine=0
+                    ReturnMatrix_ii_d3_alt=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],maxgap_alt(ii)+1,level1iidiff(ii),n_a2,n_bothz, d123_gridvals_val, a1_gridvals(a1primeindexes_alt), a1_gridvals(level1ii(ii)+1:level1ii(ii+1)-1), a2_gridvals, bothz_gridvals_J(:,:,N_j), ReturnFnParamsCell,3,0); % Level=3, Refine=0
                     d2aprimez_alt=d2ind+N_d2*(a1primeindexes_alt-1)+N_d2*N_a1*a2ind+N_d2*N_a1*N_a2*bothzind; % [N_d12,maxgap_alt+1,1,N_a2,N_bothz]; linear index into DiscountedEV_alt [N_d2,N_a1,1,N_a2,N_bothz]
                     entireRHS_ii_d3_alt=ReturnMatrix_ii_d3_alt+DiscountedEV_alt(d2aprimez_alt);
                     [~,maxindex_alt]=max(entireRHS_ii_d3_alt,[],2);
@@ -373,7 +376,7 @@ else
             % midpoint_alt is n_d12-1-by-n_a1-by-n_a2-by-n_bothz
             a1primeindexesfine_alt=(midpoint_alt+(midpoint_alt-1)*n2short)+(-n2short-1:1:1+n2short); % aprime points either side of midpoint_alt
             % aprime possibilities are n_d12-by-n2long-by-n_a1-by-n_a2-by-n_bothz
-            ReturnMatrix_ii_d3_alt=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n2long,n_a1,n_a2,n_bothz, d123_gridvals_val, a1prime_grid(a1primeindexesfine_alt), a1_gridvals, a2_gridvals, bothz_gridvals_J(:,:,N_j), ReturnFnParamsVec,2,0); % [N_d12,N_a1prime,N_a1,N_a2,N_bothz]; Level=2, Refine=0
+            ReturnMatrix_ii_d3_alt=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n2long,n_a1,n_a2,n_bothz, d123_gridvals_val, a1prime_grid(a1primeindexesfine_alt), a1_gridvals, a2_gridvals, bothz_gridvals_J(:,:,N_j), ReturnFnParamsCell,2,0); % [N_d12,N_a1prime,N_a1,N_a2,N_bothz]; Level=2, Refine=0
             d2a1primea2bothz_alt=d2ind+N_d2*(a1primeindexesfine_alt-1)+N_d2*N_a1prime*a2ind+N_d2*N_a1prime*N_a2*bothzind; % Note: EV does not depend on d1, but this still has d1 as part of the first dimension
             entireRHS_ii_d3_alt=ReturnMatrix_ii_d3_alt+reshape(DiscountedEVinterp_alt(d2a1primea2bothz_alt(:)),[N_d12*n2long,N_a1*N_a2,N_bothz]);
             [Vtempii_alt,maxindexL2_alt]=max(entireRHS_ii_d3_alt,[],1);
@@ -395,7 +398,7 @@ else
             flag_ford3_alt(1,:,:,d3_c) = shiftdim(squeeze(2 + (inLowerStrict_alt & isInfLower_alt) - (inUpperStrict_alt & isInfUpper_alt)),-1);
 
             % --- tilde pass ---
-            ReturnMatrix_ii_d3_tilde=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,vfoptions.level1n,n_a2,n_bothz, d123_gridvals_val, a1_gridvals, a1_gridvals(level1ii), a2_gridvals, bothz_gridvals_J(:,:,N_j), ReturnFnParamsVec,1,0); % Level=1, Refine=0
+            ReturnMatrix_ii_d3_tilde=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,vfoptions.level1n,n_a2,n_bothz, d123_gridvals_val, a1_gridvals, a1_gridvals(level1ii), a2_gridvals, bothz_gridvals_J(:,:,N_j), ReturnFnParamsCell,1,0); % Level=1, Refine=0
 
             entireRHS_ii_d3_tilde=ReturnMatrix_ii_d3_tilde+repelem(DiscountedEV_tilde,N_d1,1,1,1,1);
 
@@ -414,7 +417,7 @@ else
                     % loweredge_tilde is n_d12-by-1-by-1-by-n_a2-by-n_bothz
                     a1primeindexes_tilde=loweredge_tilde+(0:1:maxgap_tilde(ii));
                     % aprime possibilities are n_d12-by-maxgap_tilde(ii)+1-by-1-by-n_a2-by-n_bothz
-                    ReturnMatrix_ii_d3_tilde=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],maxgap_tilde(ii)+1,level1iidiff(ii),n_a2,n_bothz, d123_gridvals_val, a1_gridvals(a1primeindexes_tilde), a1_gridvals(level1ii(ii)+1:level1ii(ii+1)-1), a2_gridvals, bothz_gridvals_J(:,:,N_j), ReturnFnParamsVec,3,0); % Level=3, Refine=0
+                    ReturnMatrix_ii_d3_tilde=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],maxgap_tilde(ii)+1,level1iidiff(ii),n_a2,n_bothz, d123_gridvals_val, a1_gridvals(a1primeindexes_tilde), a1_gridvals(level1ii(ii)+1:level1ii(ii+1)-1), a2_gridvals, bothz_gridvals_J(:,:,N_j), ReturnFnParamsCell,3,0); % Level=3, Refine=0
                     d2aprimez_tilde=d2ind+N_d2*(a1primeindexes_tilde-1)+N_d2*N_a1*a2ind+N_d2*N_a1*N_a2*bothzind; % [N_d12,maxgap_tilde+1,1,N_a2,N_bothz]; linear index into DiscountedEV_tilde [N_d2,N_a1,1,N_a2,N_bothz]
                     entireRHS_ii_d3_tilde=ReturnMatrix_ii_d3_tilde+DiscountedEV_tilde(d2aprimez_tilde);
                     [~,maxindex_tilde]=max(entireRHS_ii_d3_tilde,[],2);
@@ -430,7 +433,7 @@ else
             % midpoint_tilde is n_d12-1-by-n_a1-by-n_a2-by-n_bothz
             a1primeindexesfine_tilde=(midpoint_tilde+(midpoint_tilde-1)*n2short)+(-n2short-1:1:1+n2short); % aprime points either side of midpoint_tilde
             % aprime possibilities are n_d12-by-n2long-by-n_a1-by-n_a2-by-n_bothz
-            ReturnMatrix_ii_d3_tilde=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n2long,n_a1,n_a2,n_bothz, d123_gridvals_val, a1prime_grid(a1primeindexesfine_tilde), a1_gridvals, a2_gridvals, bothz_gridvals_J(:,:,N_j), ReturnFnParamsVec,2,0); % [N_d12,N_a1prime,N_a1,N_a2,N_bothz]; Level=2, Refine=0
+            ReturnMatrix_ii_d3_tilde=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n2long,n_a1,n_a2,n_bothz, d123_gridvals_val, a1prime_grid(a1primeindexesfine_tilde), a1_gridvals, a2_gridvals, bothz_gridvals_J(:,:,N_j), ReturnFnParamsCell,2,0); % [N_d12,N_a1prime,N_a1,N_a2,N_bothz]; Level=2, Refine=0
             d2a1primea2bothz_tilde=d2ind+N_d2*(a1primeindexesfine_tilde-1)+N_d2*N_a1prime*a2ind+N_d2*N_a1prime*N_a2*bothzind; % Note: EV does not depend on d1, but this still has d1 as part of the first dimension
             entireRHS_ii_d3_tilde=ReturnMatrix_ii_d3_tilde+reshape(DiscountedEVinterp_tilde(d2a1primea2bothz_tilde(:)),[N_d12*n2long,N_a1*N_a2,N_bothz]);
             [Vtempii_tilde,maxindexL2_tilde]=max(entireRHS_ii_d3_tilde,[],1);
@@ -462,9 +465,12 @@ else
                 semizblock=(z_c-1)*N_semiz+(1:1:N_semiz);
                 z_valblock=bothz_gridvals_J(semizblock,:,N_j);
 
-                EV=V_Jplus1.*shiftdim(pi_bothz(semizblock,:)',-1); % [N_a, N_bothz_next, N_semiz]
-                EV(isnan(EV))=0;
-                EV=sum(EV,2); % [N_a, 1, N_semiz]
+                EVinf=(V_Jplus1==-Inf);
+                EV=V_Jplus1;
+                EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
+                EV=EV*pi_bothz(semizblock,:)';
+                EV(EVinf*(pi_bothz(semizblock,:)'>0)>0)=-Inf; % exact -Inf restoration
+                EV=reshape(EV,[N_a,1,N_semiz]); % [N_a, 1, N_semiz]
                 EV_2D=reshape(EV,[N_a,N_semiz]);
 
                 semizblock_offset=N_a*reshape(0:N_semiz-1,[1,1,N_semiz]);
@@ -489,7 +495,7 @@ else
                 % n-Monotonicity
 
                 % --- alt pass ---
-                ReturnMatrix_ii_d3z_alt=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,vfoptions.level1n,n_a2,[n_semiz,ones(1,length(n_z))], d123_gridvals_val, a1_gridvals, a1_gridvals(level1ii), a2_gridvals, z_valblock, ReturnFnParamsVec,1,0); % Level=1, Refine=0
+                ReturnMatrix_ii_d3z_alt=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,vfoptions.level1n,n_a2,[n_semiz,ones(1,length(n_z))], d123_gridvals_val, a1_gridvals, a1_gridvals(level1ii), a2_gridvals, z_valblock, ReturnFnParamsCell,1,0); % Level=1, Refine=0
 
                 entireRHS_ii_d3z_alt=ReturnMatrix_ii_d3z_alt+repelem(DiscountedEV_alt,N_d1,1,1,1,1);
 
@@ -507,7 +513,7 @@ else
                         loweredge_alt=min(maxindex1_alt(:,1,ii,:,:),N_a1-maxgap_alt(ii));
                         % loweredge_alt is n_d12-by-1-by-1-by-n_a2-by-n_semiz
                         a1primeindexes_alt=loweredge_alt+(0:1:maxgap_alt(ii));
-                        ReturnMatrix_ii_d3z_alt=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],maxgap_alt(ii)+1,level1iidiff(ii),n_a2,[n_semiz,ones(1,length(n_z))], d123_gridvals_val, a1_gridvals(a1primeindexes_alt), a1_gridvals(level1ii(ii)+1:level1ii(ii+1)-1), a2_gridvals, z_valblock, ReturnFnParamsVec,3,0); % Level=3, Refine=0
+                        ReturnMatrix_ii_d3z_alt=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],maxgap_alt(ii)+1,level1iidiff(ii),n_a2,[n_semiz,ones(1,length(n_z))], d123_gridvals_val, a1_gridvals(a1primeindexes_alt), a1_gridvals(level1ii(ii)+1:level1ii(ii+1)-1), a2_gridvals, z_valblock, ReturnFnParamsCell,3,0); % Level=3, Refine=0
                         d2aprimez_alt=d2ind+N_d2*(a1primeindexes_alt-1)+N_d2*N_a1*a2ind+N_d2*N_a1*N_a2*semizind; % linear index into DiscountedEV_alt [N_d2,N_a1,1,N_a2,N_semiz]
                         entireRHS_ii_d3z_alt=ReturnMatrix_ii_d3z_alt+DiscountedEV_alt(d2aprimez_alt);
                         [~,maxindex_alt]=max(entireRHS_ii_d3z_alt,[],2);
@@ -522,7 +528,7 @@ else
                 midpoint_alt=max(min(midpoint_alt,n_a1(1)-1),2); % avoid the top end (inner), and avoid the bottom end (outer)
                 % midpoint_alt is n_d12-1-by-n_a1-by-n_a2-by-n_semiz
                 a1primeindexesfine_alt=(midpoint_alt+(midpoint_alt-1)*n2short)+(-n2short-1:1:1+n2short); % aprime points either side of midpoint_alt
-                ReturnMatrix_ii_d3z_alt=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n2long,n_a1,n_a2,[n_semiz,ones(1,length(n_z))], d123_gridvals_val, a1prime_grid(a1primeindexesfine_alt), a1_gridvals, a2_gridvals, z_valblock, ReturnFnParamsVec,2,0); % [N_d12,N_a1prime,N_a1,N_a2,N_semiz]; Level=2, Refine=0
+                ReturnMatrix_ii_d3z_alt=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n2long,n_a1,n_a2,[n_semiz,ones(1,length(n_z))], d123_gridvals_val, a1prime_grid(a1primeindexesfine_alt), a1_gridvals, a2_gridvals, z_valblock, ReturnFnParamsCell,2,0); % [N_d12,N_a1prime,N_a1,N_a2,N_semiz]; Level=2, Refine=0
                 d2a1primea2bothz_alt=d2ind+N_d2*(a1primeindexesfine_alt-1)+N_d2*N_a1prime*a2ind+N_d2*N_a1prime*N_a2*semizind;
                 entireRHS_ii_d3z_alt=ReturnMatrix_ii_d3z_alt+reshape(DiscountedEVinterp_alt(d2a1primea2bothz_alt(:)),[N_d12*n2long,N_a1*N_a2,N_semiz]);
                 [Vtempii_alt,maxindexL2_alt]=max(entireRHS_ii_d3z_alt,[],1);
@@ -544,7 +550,7 @@ else
                 flag_ford3_alt(1,:,semizblock,d3_c) = shiftdim(squeeze(2 + (inLowerStrict_alt & isInfLower_alt) - (inUpperStrict_alt & isInfUpper_alt)),-1);
 
                 % --- tilde pass ---
-                ReturnMatrix_ii_d3z_tilde=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,vfoptions.level1n,n_a2,[n_semiz,ones(1,length(n_z))], d123_gridvals_val, a1_gridvals, a1_gridvals(level1ii), a2_gridvals, z_valblock, ReturnFnParamsVec,1,0); % Level=1, Refine=0
+                ReturnMatrix_ii_d3z_tilde=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,vfoptions.level1n,n_a2,[n_semiz,ones(1,length(n_z))], d123_gridvals_val, a1_gridvals, a1_gridvals(level1ii), a2_gridvals, z_valblock, ReturnFnParamsCell,1,0); % Level=1, Refine=0
 
                 entireRHS_ii_d3z_tilde=ReturnMatrix_ii_d3z_tilde+repelem(DiscountedEV_tilde,N_d1,1,1,1,1);
 
@@ -562,7 +568,7 @@ else
                         loweredge_tilde=min(maxindex1_tilde(:,1,ii,:,:),N_a1-maxgap_tilde(ii));
                         % loweredge_tilde is n_d12-by-1-by-1-by-n_a2-by-n_semiz
                         a1primeindexes_tilde=loweredge_tilde+(0:1:maxgap_tilde(ii));
-                        ReturnMatrix_ii_d3z_tilde=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],maxgap_tilde(ii)+1,level1iidiff(ii),n_a2,[n_semiz,ones(1,length(n_z))], d123_gridvals_val, a1_gridvals(a1primeindexes_tilde), a1_gridvals(level1ii(ii)+1:level1ii(ii+1)-1), a2_gridvals, z_valblock, ReturnFnParamsVec,3,0); % Level=3, Refine=0
+                        ReturnMatrix_ii_d3z_tilde=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],maxgap_tilde(ii)+1,level1iidiff(ii),n_a2,[n_semiz,ones(1,length(n_z))], d123_gridvals_val, a1_gridvals(a1primeindexes_tilde), a1_gridvals(level1ii(ii)+1:level1ii(ii+1)-1), a2_gridvals, z_valblock, ReturnFnParamsCell,3,0); % Level=3, Refine=0
                         d2aprimez_tilde=d2ind+N_d2*(a1primeindexes_tilde-1)+N_d2*N_a1*a2ind+N_d2*N_a1*N_a2*semizind; % linear index into DiscountedEV_tilde [N_d2,N_a1,1,N_a2,N_semiz]
                         entireRHS_ii_d3z_tilde=ReturnMatrix_ii_d3z_tilde+DiscountedEV_tilde(d2aprimez_tilde);
                         [~,maxindex_tilde]=max(entireRHS_ii_d3z_tilde,[],2);
@@ -577,7 +583,7 @@ else
                 midpoint_tilde=max(min(midpoint_tilde,n_a1(1)-1),2); % avoid the top end (inner), and avoid the bottom end (outer)
                 % midpoint_tilde is n_d12-1-by-n_a1-by-n_a2-by-n_semiz
                 a1primeindexesfine_tilde=(midpoint_tilde+(midpoint_tilde-1)*n2short)+(-n2short-1:1:1+n2short); % aprime points either side of midpoint_tilde
-                ReturnMatrix_ii_d3z_tilde=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n2long,n_a1,n_a2,[n_semiz,ones(1,length(n_z))], d123_gridvals_val, a1prime_grid(a1primeindexesfine_tilde), a1_gridvals, a2_gridvals, z_valblock, ReturnFnParamsVec,2,0); % [N_d12,N_a1prime,N_a1,N_a2,N_semiz]; Level=2, Refine=0
+                ReturnMatrix_ii_d3z_tilde=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n2long,n_a1,n_a2,[n_semiz,ones(1,length(n_z))], d123_gridvals_val, a1prime_grid(a1primeindexesfine_tilde), a1_gridvals, a2_gridvals, z_valblock, ReturnFnParamsCell,2,0); % [N_d12,N_a1prime,N_a1,N_a2,N_semiz]; Level=2, Refine=0
                 d2a1primea2bothz_tilde=d2ind+N_d2*(a1primeindexesfine_tilde-1)+N_d2*N_a1prime*a2ind+N_d2*N_a1prime*N_a2*semizind;
                 entireRHS_ii_d3z_tilde=ReturnMatrix_ii_d3z_tilde+reshape(DiscountedEVinterp_tilde(d2a1primea2bothz_tilde(:)),[N_d12*n2long,N_a1*N_a2,N_semiz]);
                 [Vtempii_tilde,maxindexL2_tilde]=max(entireRHS_ii_d3z_tilde,[],1);
@@ -606,9 +612,12 @@ else
             d123_gridvals_val=[d12_gridvals,repelem(d3_grid(d3_c),N_d12,1)];
             pi_bothz=kron(pi_z_J(:,:,N_j),pi_semiz_J(:,:,d3_c,N_j));
 
-            EV=V_Jplus1.*shiftdim(pi_bothz',-1);
-            EV(isnan(EV))=0;
-            EV=sum(EV,2);
+            EVinf=(V_Jplus1==-Inf);
+            EV=V_Jplus1;
+            EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
+            EV=EV*pi_bothz';
+            EV(EVinf*(pi_bothz'>0)>0)=-Inf; % exact -Inf restoration
+            EV=reshape(EV,[N_a,1,N_bothz]);
             EV_2D=reshape(EV,[N_a,N_bothz]);
 
             lin_lower=aprimeIndex_full+bothz_offset;
@@ -626,11 +635,9 @@ else
 
             EVbase_qh=reshape(entireEV,[N_d2,N_a1,1,N_a2,N_bothz]);
             DiscountedEV_alt=beta*EVbase_qh;
-            DiscountedEVinterp_alt=permute(interp1(a1_gridvals,permute(DiscountedEV_alt,[2,1,3,4,5]),a1prime_grid),[2,1,3,4,5]);
             % d1-dim is implicit singleton; broadcasts at use sites
 
             DiscountedEV_tilde=beta0beta*EVbase_qh;
-            DiscountedEVinterp_tilde=permute(interp1(a1_gridvals,permute(DiscountedEV_tilde,[2,1,3,4,5]),a1prime_grid),[2,1,3,4,5]);
             % d1-dim is implicit singleton; broadcasts at use sites
 
             for z_c=1:N_bothz
@@ -638,10 +645,10 @@ else
 
             % --- alt pass ---
                 DiscountedEV_z_alt=DiscountedEV_alt(:,:,:,:,z_c);
-                DiscountedEVinterp_z_alt=DiscountedEVinterp_alt(:,:,:,:,z_c);
+                DiscountedEVinterp_z_alt=permute(interp1(a1_gridvals,permute(DiscountedEV_alt(:,:,:,:,z_c),[2,1,3,4,5]),a1prime_grid(:)),[2,1,3,4,5]); % interpolate this shock only (lowmemory never holds every shock at once)
 
                 % n-Monotonicity
-                ReturnMatrix_ii_d3z_alt=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,vfoptions.level1n,n_a2,special_n_bothz, d123_gridvals_val, a1_gridvals, a1_gridvals(level1ii), a2_gridvals, z_val, ReturnFnParamsVec,1,0); % Level=1, Refine=0
+                ReturnMatrix_ii_d3z_alt=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,vfoptions.level1n,n_a2,special_n_bothz, d123_gridvals_val, a1_gridvals, a1_gridvals(level1ii), a2_gridvals, z_val, ReturnFnParamsCell,1,0); % Level=1, Refine=0
 
                 entireRHS_ii_d3z_alt=ReturnMatrix_ii_d3z_alt+repelem(DiscountedEV_z_alt,N_d1,1,1,1);
 
@@ -658,7 +665,7 @@ else
                     if maxgap_alt(ii)>0
                         loweredge_alt=min(maxindex1_alt(:,1,ii,:),N_a1-maxgap_alt(ii)); % maxindex1_alt(ii,:), but avoid going off top of grid when we add maxgap_alt(ii) points
                         a1primeindexes_alt=loweredge_alt+(0:1:maxgap_alt(ii));
-                        ReturnMatrix_ii_d3z_alt=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],maxgap_alt(ii)+1,level1iidiff(ii),n_a2,special_n_bothz, d123_gridvals_val, a1_gridvals(a1primeindexes_alt), a1_gridvals(level1ii(ii)+1:level1ii(ii+1)-1), a2_gridvals, z_val, ReturnFnParamsVec,3,0); % Level=3, Refine=0
+                        ReturnMatrix_ii_d3z_alt=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],maxgap_alt(ii)+1,level1iidiff(ii),n_a2,special_n_bothz, d123_gridvals_val, a1_gridvals(a1primeindexes_alt), a1_gridvals(level1ii(ii)+1:level1ii(ii+1)-1), a2_gridvals, z_val, ReturnFnParamsCell,3,0); % Level=3, Refine=0
                         d2aprime_alt=d2ind+N_d2*(a1primeindexes_alt-1)+N_d2*N_a1*a2ind; % [N_d12,maxgap_alt+1,1,N_a2]; linear index into DiscountedEV_z_alt [N_d2,N_a1,1,N_a2]
                         entireRHS_ii_d3z_alt=ReturnMatrix_ii_d3z_alt+DiscountedEV_z_alt(d2aprime_alt);
                         [~,maxindex_alt]=max(entireRHS_ii_d3z_alt,[],2);
@@ -674,7 +681,7 @@ else
                 % midpoint_alt is n_d12-1-by-n_a1-by-n_a2
                 a1primeindexesfine_alt=(midpoint_alt+(midpoint_alt-1)*n2short)+(-n2short-1:1:1+n2short); % aprime points either side of midpoint_alt
                 % aprime possibilities are n_d12-by-n2long-by-n_a1-by-n_a2
-                ReturnMatrix_ii_d3z_alt=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n2long,n_a1,n_a2,special_n_bothz, d123_gridvals_val, a1prime_grid(a1primeindexesfine_alt), a1_gridvals, a2_gridvals, z_val, ReturnFnParamsVec,2,0); % [N_d12,N_a1prime,N_a1,N_a2]; Level=2, Refine=0
+                ReturnMatrix_ii_d3z_alt=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n2long,n_a1,n_a2,special_n_bothz, d123_gridvals_val, a1prime_grid(a1primeindexesfine_alt), a1_gridvals, a2_gridvals, z_val, ReturnFnParamsCell,2,0); % [N_d12,N_a1prime,N_a1,N_a2]; Level=2, Refine=0
                 d2a1primea2_alt=d2ind+N_d2*(a1primeindexesfine_alt-1)+N_d2*N_a1prime*a2ind;
                 entireRHS_ii_d3z_alt=ReturnMatrix_ii_d3z_alt+reshape(DiscountedEVinterp_z_alt(d2a1primea2_alt(:)),[N_d12*n2long,N_a1*N_a2]);
                 [Vtempii_alt,maxindexL2_alt]=max(entireRHS_ii_d3z_alt,[],1);
@@ -697,10 +704,10 @@ else
 
             % --- tilde pass ---
                 DiscountedEV_z_tilde=DiscountedEV_tilde(:,:,:,:,z_c);
-                DiscountedEVinterp_z_tilde=DiscountedEVinterp_tilde(:,:,:,:,z_c);
+                DiscountedEVinterp_z_tilde=permute(interp1(a1_gridvals,permute(DiscountedEV_tilde(:,:,:,:,z_c),[2,1,3,4,5]),a1prime_grid(:)),[2,1,3,4,5]); % interpolate this shock only (lowmemory never holds every shock at once)
 
                 % n-Monotonicity
-                ReturnMatrix_ii_d3z_tilde=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,vfoptions.level1n,n_a2,special_n_bothz, d123_gridvals_val, a1_gridvals, a1_gridvals(level1ii), a2_gridvals, z_val, ReturnFnParamsVec,1,0); % Level=1, Refine=0
+                ReturnMatrix_ii_d3z_tilde=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,vfoptions.level1n,n_a2,special_n_bothz, d123_gridvals_val, a1_gridvals, a1_gridvals(level1ii), a2_gridvals, z_val, ReturnFnParamsCell,1,0); % Level=1, Refine=0
 
                 entireRHS_ii_d3z_tilde=ReturnMatrix_ii_d3z_tilde+repelem(DiscountedEV_z_tilde,N_d1,1,1,1);
 
@@ -717,7 +724,7 @@ else
                     if maxgap_tilde(ii)>0
                         loweredge_tilde=min(maxindex1_tilde(:,1,ii,:),N_a1-maxgap_tilde(ii)); % maxindex1_tilde(ii,:), but avoid going off top of grid when we add maxgap_tilde(ii) points
                         a1primeindexes_tilde=loweredge_tilde+(0:1:maxgap_tilde(ii));
-                        ReturnMatrix_ii_d3z_tilde=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],maxgap_tilde(ii)+1,level1iidiff(ii),n_a2,special_n_bothz, d123_gridvals_val, a1_gridvals(a1primeindexes_tilde), a1_gridvals(level1ii(ii)+1:level1ii(ii+1)-1), a2_gridvals, z_val, ReturnFnParamsVec,3,0); % Level=3, Refine=0
+                        ReturnMatrix_ii_d3z_tilde=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],maxgap_tilde(ii)+1,level1iidiff(ii),n_a2,special_n_bothz, d123_gridvals_val, a1_gridvals(a1primeindexes_tilde), a1_gridvals(level1ii(ii)+1:level1ii(ii+1)-1), a2_gridvals, z_val, ReturnFnParamsCell,3,0); % Level=3, Refine=0
                         d2aprime_tilde=d2ind+N_d2*(a1primeindexes_tilde-1)+N_d2*N_a1*a2ind; % [N_d12,maxgap_tilde+1,1,N_a2]; linear index into DiscountedEV_z_tilde [N_d2,N_a1,1,N_a2]
                         entireRHS_ii_d3z_tilde=ReturnMatrix_ii_d3z_tilde+DiscountedEV_z_tilde(d2aprime_tilde);
                         [~,maxindex_tilde]=max(entireRHS_ii_d3z_tilde,[],2);
@@ -733,7 +740,7 @@ else
                 % midpoint_tilde is n_d12-1-by-n_a1-by-n_a2
                 a1primeindexesfine_tilde=(midpoint_tilde+(midpoint_tilde-1)*n2short)+(-n2short-1:1:1+n2short); % aprime points either side of midpoint_tilde
                 % aprime possibilities are n_d12-by-n2long-by-n_a1-by-n_a2
-                ReturnMatrix_ii_d3z_tilde=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n2long,n_a1,n_a2,special_n_bothz, d123_gridvals_val, a1prime_grid(a1primeindexesfine_tilde), a1_gridvals, a2_gridvals, z_val, ReturnFnParamsVec,2,0); % [N_d12,N_a1prime,N_a1,N_a2]; Level=2, Refine=0
+                ReturnMatrix_ii_d3z_tilde=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n2long,n_a1,n_a2,special_n_bothz, d123_gridvals_val, a1prime_grid(a1primeindexesfine_tilde), a1_gridvals, a2_gridvals, z_val, ReturnFnParamsCell,2,0); % [N_d12,N_a1prime,N_a1,N_a2]; Level=2, Refine=0
                 d2a1primea2_tilde=d2ind+N_d2*(a1primeindexesfine_tilde-1)+N_d2*N_a1prime*a2ind;
                 entireRHS_ii_d3z_tilde=ReturnMatrix_ii_d3z_tilde+reshape(DiscountedEVinterp_z_tilde(d2a1primea2_tilde(:)),[N_d12*n2long,N_a1*N_a2]);
                 [Vtempii_tilde,maxindexL2_tilde]=max(entireRHS_ii_d3z_tilde,[],1);
@@ -795,7 +802,7 @@ for reverse_j=1:N_j-1
     end
 
     % Create a vector containing all the return function parameters (in order)
-    ReturnFnParamsVec=CreateVectorFromParams(Parameters, ReturnFnParamNames,jj);
+    ReturnFnParamsCell=CreateCellFromParams(Parameters, ReturnFnParamNames,jj);
     DiscountFactorParamsVec=CreateVectorFromParams(Parameters, DiscountFactorParamNames,jj);
     beta=prod(DiscountFactorParamsVec);
     beta0beta=beta0*beta;
@@ -817,9 +824,12 @@ for reverse_j=1:N_j-1
             d123_gridvals_val=[d12_gridvals,repelem(d3_grid(d3_c),N_d12,1)];
             pi_bothz=kron(pi_z_J(:,:,jj),pi_semiz_J(:,:,d3_c,jj));
 
-            EV=EVpre.*shiftdim(pi_bothz',-1);
-            EV(isnan(EV))=0;
-            EV=sum(EV,2);
+            EVinf=(EVpre==-Inf);
+            EV=EVpre;
+            EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
+            EV=EV*pi_bothz';
+            EV(EVinf*(pi_bothz'>0)>0)=-Inf; % exact -Inf restoration
+            EV=reshape(EV,[N_a,1,N_bothz]);
             EV_2D=reshape(EV,[N_a,N_bothz]);
 
             lin_lower=aprimeIndex_full+bothz_offset;
@@ -848,7 +858,7 @@ for reverse_j=1:N_j-1
             % n-Monotonicity
 
             % --- alt pass ---
-            ReturnMatrix_ii_d3_alt=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,vfoptions.level1n,n_a2,n_bothz, d123_gridvals_val, a1_gridvals, a1_gridvals(level1ii), a2_gridvals, bothz_gridvals_J(:,:,jj), ReturnFnParamsVec,1,0);
+            ReturnMatrix_ii_d3_alt=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,vfoptions.level1n,n_a2,n_bothz, d123_gridvals_val, a1_gridvals, a1_gridvals(level1ii), a2_gridvals, bothz_gridvals_J(:,:,jj), ReturnFnParamsCell,1,0);
 
             entireRHS_ii_d3_alt=ReturnMatrix_ii_d3_alt+repelem(DiscountedEV_alt,N_d1,1,1,1,1);
 
@@ -861,7 +871,7 @@ for reverse_j=1:N_j-1
                 if maxgap_alt(ii)>0
                     loweredge_alt=min(maxindex1_alt(:,1,ii,:,:),N_a1-maxgap_alt(ii));
                     a1primeindexes_alt=loweredge_alt+(0:1:maxgap_alt(ii));
-                    ReturnMatrix_ii_d3_alt=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],maxgap_alt(ii)+1,level1iidiff(ii),n_a2,n_bothz, d123_gridvals_val, a1_gridvals(a1primeindexes_alt), a1_gridvals(level1ii(ii)+1:level1ii(ii+1)-1), a2_gridvals, bothz_gridvals_J(:,:,jj), ReturnFnParamsVec,3,0);
+                    ReturnMatrix_ii_d3_alt=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],maxgap_alt(ii)+1,level1iidiff(ii),n_a2,n_bothz, d123_gridvals_val, a1_gridvals(a1primeindexes_alt), a1_gridvals(level1ii(ii)+1:level1ii(ii+1)-1), a2_gridvals, bothz_gridvals_J(:,:,jj), ReturnFnParamsCell,3,0);
                     d2aprimez_alt=d2ind+N_d2*(a1primeindexes_alt-1)+N_d2*N_a1*a2ind+N_d2*N_a1*N_a2*bothzind;
                     entireRHS_ii_d3_alt=ReturnMatrix_ii_d3_alt+DiscountedEV_alt(d2aprimez_alt);
                     [~,maxindex_alt]=max(entireRHS_ii_d3_alt,[],2);
@@ -874,7 +884,7 @@ for reverse_j=1:N_j-1
 
             midpoint_alt=max(min(midpoint_alt,n_a1(1)-1),2);
             a1primeindexesfine_alt=(midpoint_alt+(midpoint_alt-1)*n2short)+(-n2short-1:1:1+n2short);
-            ReturnMatrix_ii_d3_alt=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n2long,n_a1,n_a2,n_bothz, d123_gridvals_val, a1prime_grid(a1primeindexesfine_alt), a1_gridvals, a2_gridvals, bothz_gridvals_J(:,:,jj), ReturnFnParamsVec,2,0);
+            ReturnMatrix_ii_d3_alt=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n2long,n_a1,n_a2,n_bothz, d123_gridvals_val, a1prime_grid(a1primeindexesfine_alt), a1_gridvals, a2_gridvals, bothz_gridvals_J(:,:,jj), ReturnFnParamsCell,2,0);
             d2a1primea2bothz_alt=d2ind+N_d2*(a1primeindexesfine_alt-1)+N_d2*N_a1prime*a2ind+N_d2*N_a1prime*N_a2*bothzind;
             entireRHS_ii_d3_alt=ReturnMatrix_ii_d3_alt+reshape(DiscountedEVinterp_alt(d2a1primea2bothz_alt(:)),[N_d12*n2long,N_a1*N_a2,N_bothz]);
             [Vtempii_alt,maxindexL2_alt]=max(entireRHS_ii_d3_alt,[],1);
@@ -896,7 +906,7 @@ for reverse_j=1:N_j-1
             flag_ford3_alt(1,:,:,d3_c) = shiftdim(squeeze(2 + (inLowerStrict_alt & isInfLower_alt) - (inUpperStrict_alt & isInfUpper_alt)),-1);
 
             % --- tilde pass ---
-            ReturnMatrix_ii_d3_tilde=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,vfoptions.level1n,n_a2,n_bothz, d123_gridvals_val, a1_gridvals, a1_gridvals(level1ii), a2_gridvals, bothz_gridvals_J(:,:,jj), ReturnFnParamsVec,1,0);
+            ReturnMatrix_ii_d3_tilde=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,vfoptions.level1n,n_a2,n_bothz, d123_gridvals_val, a1_gridvals, a1_gridvals(level1ii), a2_gridvals, bothz_gridvals_J(:,:,jj), ReturnFnParamsCell,1,0);
 
             entireRHS_ii_d3_tilde=ReturnMatrix_ii_d3_tilde+repelem(DiscountedEV_tilde,N_d1,1,1,1,1);
 
@@ -909,7 +919,7 @@ for reverse_j=1:N_j-1
                 if maxgap_tilde(ii)>0
                     loweredge_tilde=min(maxindex1_tilde(:,1,ii,:,:),N_a1-maxgap_tilde(ii));
                     a1primeindexes_tilde=loweredge_tilde+(0:1:maxgap_tilde(ii));
-                    ReturnMatrix_ii_d3_tilde=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],maxgap_tilde(ii)+1,level1iidiff(ii),n_a2,n_bothz, d123_gridvals_val, a1_gridvals(a1primeindexes_tilde), a1_gridvals(level1ii(ii)+1:level1ii(ii+1)-1), a2_gridvals, bothz_gridvals_J(:,:,jj), ReturnFnParamsVec,3,0);
+                    ReturnMatrix_ii_d3_tilde=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],maxgap_tilde(ii)+1,level1iidiff(ii),n_a2,n_bothz, d123_gridvals_val, a1_gridvals(a1primeindexes_tilde), a1_gridvals(level1ii(ii)+1:level1ii(ii+1)-1), a2_gridvals, bothz_gridvals_J(:,:,jj), ReturnFnParamsCell,3,0);
                     d2aprimez_tilde=d2ind+N_d2*(a1primeindexes_tilde-1)+N_d2*N_a1*a2ind+N_d2*N_a1*N_a2*bothzind;
                     entireRHS_ii_d3_tilde=ReturnMatrix_ii_d3_tilde+DiscountedEV_tilde(d2aprimez_tilde);
                     [~,maxindex_tilde]=max(entireRHS_ii_d3_tilde,[],2);
@@ -922,7 +932,7 @@ for reverse_j=1:N_j-1
 
             midpoint_tilde=max(min(midpoint_tilde,n_a1(1)-1),2);
             a1primeindexesfine_tilde=(midpoint_tilde+(midpoint_tilde-1)*n2short)+(-n2short-1:1:1+n2short);
-            ReturnMatrix_ii_d3_tilde=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n2long,n_a1,n_a2,n_bothz, d123_gridvals_val, a1prime_grid(a1primeindexesfine_tilde), a1_gridvals, a2_gridvals, bothz_gridvals_J(:,:,jj), ReturnFnParamsVec,2,0);
+            ReturnMatrix_ii_d3_tilde=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n2long,n_a1,n_a2,n_bothz, d123_gridvals_val, a1prime_grid(a1primeindexesfine_tilde), a1_gridvals, a2_gridvals, bothz_gridvals_J(:,:,jj), ReturnFnParamsCell,2,0);
             d2a1primea2bothz_tilde=d2ind+N_d2*(a1primeindexesfine_tilde-1)+N_d2*N_a1prime*a2ind+N_d2*N_a1prime*N_a2*bothzind;
             entireRHS_ii_d3_tilde=ReturnMatrix_ii_d3_tilde+reshape(DiscountedEVinterp_tilde(d2a1primea2bothz_tilde(:)),[N_d12*n2long,N_a1*N_a2,N_bothz]);
             [Vtempii_tilde,maxindexL2_tilde]=max(entireRHS_ii_d3_tilde,[],1);
@@ -954,9 +964,12 @@ for reverse_j=1:N_j-1
                 semizblock=(z_c-1)*N_semiz+(1:1:N_semiz);
                 z_valblock=bothz_gridvals_J(semizblock,:,jj);
 
-                EV=EVpre.*shiftdim(pi_bothz(semizblock,:)',-1); % [N_a, N_bothz_next, N_semiz]
-                EV(isnan(EV))=0;
-                EV=sum(EV,2); % [N_a, 1, N_semiz]
+                EVinf=(EVpre==-Inf);
+                EV=EVpre;
+                EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
+                EV=EV*pi_bothz(semizblock,:)';
+                EV(EVinf*(pi_bothz(semizblock,:)'>0)>0)=-Inf; % exact -Inf restoration
+                EV=reshape(EV,[N_a,1,N_semiz]); % [N_a, 1, N_semiz]
                 EV_2D=reshape(EV,[N_a,N_semiz]);
 
                 semizblock_offset=N_a*reshape(0:N_semiz-1,[1,1,N_semiz]);
@@ -981,7 +994,7 @@ for reverse_j=1:N_j-1
                 % n-Monotonicity
 
                 % --- alt pass ---
-                ReturnMatrix_ii_d3z_alt=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,vfoptions.level1n,n_a2,[n_semiz,ones(1,length(n_z))], d123_gridvals_val, a1_gridvals, a1_gridvals(level1ii), a2_gridvals, z_valblock, ReturnFnParamsVec,1,0);
+                ReturnMatrix_ii_d3z_alt=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,vfoptions.level1n,n_a2,[n_semiz,ones(1,length(n_z))], d123_gridvals_val, a1_gridvals, a1_gridvals(level1ii), a2_gridvals, z_valblock, ReturnFnParamsCell,1,0);
 
                 entireRHS_ii_d3z_alt=ReturnMatrix_ii_d3z_alt+repelem(DiscountedEV_alt,N_d1,1,1,1,1);
 
@@ -994,7 +1007,7 @@ for reverse_j=1:N_j-1
                     if maxgap_alt(ii)>0
                         loweredge_alt=min(maxindex1_alt(:,1,ii,:,:),N_a1-maxgap_alt(ii));
                         a1primeindexes_alt=loweredge_alt+(0:1:maxgap_alt(ii));
-                        ReturnMatrix_ii_d3z_alt=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],maxgap_alt(ii)+1,level1iidiff(ii),n_a2,[n_semiz,ones(1,length(n_z))], d123_gridvals_val, a1_gridvals(a1primeindexes_alt), a1_gridvals(level1ii(ii)+1:level1ii(ii+1)-1), a2_gridvals, z_valblock, ReturnFnParamsVec,3,0);
+                        ReturnMatrix_ii_d3z_alt=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],maxgap_alt(ii)+1,level1iidiff(ii),n_a2,[n_semiz,ones(1,length(n_z))], d123_gridvals_val, a1_gridvals(a1primeindexes_alt), a1_gridvals(level1ii(ii)+1:level1ii(ii+1)-1), a2_gridvals, z_valblock, ReturnFnParamsCell,3,0);
                         d2aprimez_alt=d2ind+N_d2*(a1primeindexes_alt-1)+N_d2*N_a1*a2ind+N_d2*N_a1*N_a2*semizind;
                         entireRHS_ii_d3z_alt=ReturnMatrix_ii_d3z_alt+DiscountedEV_alt(d2aprimez_alt);
                         [~,maxindex_alt]=max(entireRHS_ii_d3z_alt,[],2);
@@ -1007,7 +1020,7 @@ for reverse_j=1:N_j-1
 
                 midpoint_alt=max(min(midpoint_alt,n_a1(1)-1),2);
                 a1primeindexesfine_alt=(midpoint_alt+(midpoint_alt-1)*n2short)+(-n2short-1:1:1+n2short);
-                ReturnMatrix_ii_d3z_alt=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n2long,n_a1,n_a2,[n_semiz,ones(1,length(n_z))], d123_gridvals_val, a1prime_grid(a1primeindexesfine_alt), a1_gridvals, a2_gridvals, z_valblock, ReturnFnParamsVec,2,0);
+                ReturnMatrix_ii_d3z_alt=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n2long,n_a1,n_a2,[n_semiz,ones(1,length(n_z))], d123_gridvals_val, a1prime_grid(a1primeindexesfine_alt), a1_gridvals, a2_gridvals, z_valblock, ReturnFnParamsCell,2,0);
                 d2a1primea2bothz_alt=d2ind+N_d2*(a1primeindexesfine_alt-1)+N_d2*N_a1prime*a2ind+N_d2*N_a1prime*N_a2*semizind;
                 entireRHS_ii_d3z_alt=ReturnMatrix_ii_d3z_alt+reshape(DiscountedEVinterp_alt(d2a1primea2bothz_alt(:)),[N_d12*n2long,N_a1*N_a2,N_semiz]);
                 [Vtempii_alt,maxindexL2_alt]=max(entireRHS_ii_d3z_alt,[],1);
@@ -1029,7 +1042,7 @@ for reverse_j=1:N_j-1
                 flag_ford3_alt(1,:,semizblock,d3_c) = shiftdim(squeeze(2 + (inLowerStrict_alt & isInfLower_alt) - (inUpperStrict_alt & isInfUpper_alt)),-1);
 
                 % --- tilde pass ---
-                ReturnMatrix_ii_d3z_tilde=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,vfoptions.level1n,n_a2,[n_semiz,ones(1,length(n_z))], d123_gridvals_val, a1_gridvals, a1_gridvals(level1ii), a2_gridvals, z_valblock, ReturnFnParamsVec,1,0);
+                ReturnMatrix_ii_d3z_tilde=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,vfoptions.level1n,n_a2,[n_semiz,ones(1,length(n_z))], d123_gridvals_val, a1_gridvals, a1_gridvals(level1ii), a2_gridvals, z_valblock, ReturnFnParamsCell,1,0);
 
                 entireRHS_ii_d3z_tilde=ReturnMatrix_ii_d3z_tilde+repelem(DiscountedEV_tilde,N_d1,1,1,1,1);
 
@@ -1042,7 +1055,7 @@ for reverse_j=1:N_j-1
                     if maxgap_tilde(ii)>0
                         loweredge_tilde=min(maxindex1_tilde(:,1,ii,:,:),N_a1-maxgap_tilde(ii));
                         a1primeindexes_tilde=loweredge_tilde+(0:1:maxgap_tilde(ii));
-                        ReturnMatrix_ii_d3z_tilde=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],maxgap_tilde(ii)+1,level1iidiff(ii),n_a2,[n_semiz,ones(1,length(n_z))], d123_gridvals_val, a1_gridvals(a1primeindexes_tilde), a1_gridvals(level1ii(ii)+1:level1ii(ii+1)-1), a2_gridvals, z_valblock, ReturnFnParamsVec,3,0);
+                        ReturnMatrix_ii_d3z_tilde=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],maxgap_tilde(ii)+1,level1iidiff(ii),n_a2,[n_semiz,ones(1,length(n_z))], d123_gridvals_val, a1_gridvals(a1primeindexes_tilde), a1_gridvals(level1ii(ii)+1:level1ii(ii+1)-1), a2_gridvals, z_valblock, ReturnFnParamsCell,3,0);
                         d2aprimez_tilde=d2ind+N_d2*(a1primeindexes_tilde-1)+N_d2*N_a1*a2ind+N_d2*N_a1*N_a2*semizind;
                         entireRHS_ii_d3z_tilde=ReturnMatrix_ii_d3z_tilde+DiscountedEV_tilde(d2aprimez_tilde);
                         [~,maxindex_tilde]=max(entireRHS_ii_d3z_tilde,[],2);
@@ -1055,7 +1068,7 @@ for reverse_j=1:N_j-1
 
                 midpoint_tilde=max(min(midpoint_tilde,n_a1(1)-1),2);
                 a1primeindexesfine_tilde=(midpoint_tilde+(midpoint_tilde-1)*n2short)+(-n2short-1:1:1+n2short);
-                ReturnMatrix_ii_d3z_tilde=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n2long,n_a1,n_a2,[n_semiz,ones(1,length(n_z))], d123_gridvals_val, a1prime_grid(a1primeindexesfine_tilde), a1_gridvals, a2_gridvals, z_valblock, ReturnFnParamsVec,2,0);
+                ReturnMatrix_ii_d3z_tilde=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n2long,n_a1,n_a2,[n_semiz,ones(1,length(n_z))], d123_gridvals_val, a1prime_grid(a1primeindexesfine_tilde), a1_gridvals, a2_gridvals, z_valblock, ReturnFnParamsCell,2,0);
                 d2a1primea2bothz_tilde=d2ind+N_d2*(a1primeindexesfine_tilde-1)+N_d2*N_a1prime*a2ind+N_d2*N_a1prime*N_a2*semizind;
                 entireRHS_ii_d3z_tilde=ReturnMatrix_ii_d3z_tilde+reshape(DiscountedEVinterp_tilde(d2a1primea2bothz_tilde(:)),[N_d12*n2long,N_a1*N_a2,N_semiz]);
                 [Vtempii_tilde,maxindexL2_tilde]=max(entireRHS_ii_d3z_tilde,[],1);
@@ -1084,9 +1097,12 @@ for reverse_j=1:N_j-1
             d123_gridvals_val=[d12_gridvals,repelem(d3_grid(d3_c),N_d12,1)];
             pi_bothz=kron(pi_z_J(:,:,jj),pi_semiz_J(:,:,d3_c,jj));
 
-            EV=EVpre.*shiftdim(pi_bothz',-1);
-            EV(isnan(EV))=0;
-            EV=sum(EV,2);
+            EVinf=(EVpre==-Inf);
+            EV=EVpre;
+            EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
+            EV=EV*pi_bothz';
+            EV(EVinf*(pi_bothz'>0)>0)=-Inf; % exact -Inf restoration
+            EV=reshape(EV,[N_a,1,N_bothz]);
             EV_2D=reshape(EV,[N_a,N_bothz]);
 
             lin_lower=aprimeIndex_full+bothz_offset;
@@ -1104,11 +1120,9 @@ for reverse_j=1:N_j-1
 
             EVbase_qh=reshape(entireEV,[N_d2,N_a1,1,N_a2,N_bothz]);
             DiscountedEV_alt=beta*EVbase_qh;
-            DiscountedEVinterp_alt=permute(interp1(a1_gridvals,permute(DiscountedEV_alt,[2,1,3,4,5]),a1prime_grid),[2,1,3,4,5]);
             % d1-dim is implicit singleton; broadcasts at use sites
 
             DiscountedEV_tilde=beta0beta*EVbase_qh;
-            DiscountedEVinterp_tilde=permute(interp1(a1_gridvals,permute(DiscountedEV_tilde,[2,1,3,4,5]),a1prime_grid),[2,1,3,4,5]);
             % d1-dim is implicit singleton; broadcasts at use sites
 
             for z_c=1:N_bothz
@@ -1116,9 +1130,9 @@ for reverse_j=1:N_j-1
 
             % --- alt pass ---
                 DiscountedEV_z_alt=DiscountedEV_alt(:,:,:,:,z_c);
-                DiscountedEVinterp_z_alt=DiscountedEVinterp_alt(:,:,:,:,z_c);
+                DiscountedEVinterp_z_alt=permute(interp1(a1_gridvals,permute(DiscountedEV_alt(:,:,:,:,z_c),[2,1,3,4,5]),a1prime_grid(:)),[2,1,3,4,5]); % interpolate this shock only (lowmemory never holds every shock at once)
 
-                ReturnMatrix_ii_d3z_alt=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,vfoptions.level1n,n_a2,special_n_bothz, d123_gridvals_val, a1_gridvals, a1_gridvals(level1ii), a2_gridvals, z_val, ReturnFnParamsVec,1,0);
+                ReturnMatrix_ii_d3z_alt=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,vfoptions.level1n,n_a2,special_n_bothz, d123_gridvals_val, a1_gridvals, a1_gridvals(level1ii), a2_gridvals, z_val, ReturnFnParamsCell,1,0);
 
                 entireRHS_ii_d3z_alt=ReturnMatrix_ii_d3z_alt+repelem(DiscountedEV_z_alt,N_d1,1,1,1);
 
@@ -1131,7 +1145,7 @@ for reverse_j=1:N_j-1
                     if maxgap_alt(ii)>0
                         loweredge_alt=min(maxindex1_alt(:,1,ii,:),N_a1-maxgap_alt(ii));
                         a1primeindexes_alt=loweredge_alt+(0:1:maxgap_alt(ii));
-                        ReturnMatrix_ii_d3z_alt=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],maxgap_alt(ii)+1,level1iidiff(ii),n_a2,special_n_bothz, d123_gridvals_val, a1_gridvals(a1primeindexes_alt), a1_gridvals(level1ii(ii)+1:level1ii(ii+1)-1), a2_gridvals, z_val, ReturnFnParamsVec,3,0);
+                        ReturnMatrix_ii_d3z_alt=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],maxgap_alt(ii)+1,level1iidiff(ii),n_a2,special_n_bothz, d123_gridvals_val, a1_gridvals(a1primeindexes_alt), a1_gridvals(level1ii(ii)+1:level1ii(ii+1)-1), a2_gridvals, z_val, ReturnFnParamsCell,3,0);
                         d2aprime_alt=d2ind+N_d2*(a1primeindexes_alt-1)+N_d2*N_a1*a2ind;
                         entireRHS_ii_d3z_alt=ReturnMatrix_ii_d3z_alt+DiscountedEV_z_alt(d2aprime_alt);
                         [~,maxindex_alt]=max(entireRHS_ii_d3z_alt,[],2);
@@ -1144,7 +1158,7 @@ for reverse_j=1:N_j-1
 
                 midpoint_alt=max(min(midpoint_alt,n_a1(1)-1),2);
                 a1primeindexesfine_alt=(midpoint_alt+(midpoint_alt-1)*n2short)+(-n2short-1:1:1+n2short);
-                ReturnMatrix_ii_d3z_alt=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n2long,n_a1,n_a2,special_n_bothz, d123_gridvals_val, a1prime_grid(a1primeindexesfine_alt), a1_gridvals, a2_gridvals, z_val, ReturnFnParamsVec,2,0);
+                ReturnMatrix_ii_d3z_alt=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n2long,n_a1,n_a2,special_n_bothz, d123_gridvals_val, a1prime_grid(a1primeindexesfine_alt), a1_gridvals, a2_gridvals, z_val, ReturnFnParamsCell,2,0);
                 d2a1primea2_alt=d2ind+N_d2*(a1primeindexesfine_alt-1)+N_d2*N_a1prime*a2ind;
                 entireRHS_ii_d3z_alt=ReturnMatrix_ii_d3z_alt+reshape(DiscountedEVinterp_z_alt(d2a1primea2_alt(:)),[N_d12*n2long,N_a1*N_a2]);
                 [Vtempii_alt,maxindexL2_alt]=max(entireRHS_ii_d3z_alt,[],1);
@@ -1167,9 +1181,9 @@ for reverse_j=1:N_j-1
 
             % --- tilde pass ---
                 DiscountedEV_z_tilde=DiscountedEV_tilde(:,:,:,:,z_c);
-                DiscountedEVinterp_z_tilde=DiscountedEVinterp_tilde(:,:,:,:,z_c);
+                DiscountedEVinterp_z_tilde=permute(interp1(a1_gridvals,permute(DiscountedEV_tilde(:,:,:,:,z_c),[2,1,3,4,5]),a1prime_grid(:)),[2,1,3,4,5]); % interpolate this shock only (lowmemory never holds every shock at once)
 
-                ReturnMatrix_ii_d3z_tilde=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,vfoptions.level1n,n_a2,special_n_bothz, d123_gridvals_val, a1_gridvals, a1_gridvals(level1ii), a2_gridvals, z_val, ReturnFnParamsVec,1,0);
+                ReturnMatrix_ii_d3z_tilde=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n_a1,vfoptions.level1n,n_a2,special_n_bothz, d123_gridvals_val, a1_gridvals, a1_gridvals(level1ii), a2_gridvals, z_val, ReturnFnParamsCell,1,0);
 
                 entireRHS_ii_d3z_tilde=ReturnMatrix_ii_d3z_tilde+repelem(DiscountedEV_z_tilde,N_d1,1,1,1);
 
@@ -1182,7 +1196,7 @@ for reverse_j=1:N_j-1
                     if maxgap_tilde(ii)>0
                         loweredge_tilde=min(maxindex1_tilde(:,1,ii,:),N_a1-maxgap_tilde(ii));
                         a1primeindexes_tilde=loweredge_tilde+(0:1:maxgap_tilde(ii));
-                        ReturnMatrix_ii_d3z_tilde=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],maxgap_tilde(ii)+1,level1iidiff(ii),n_a2,special_n_bothz, d123_gridvals_val, a1_gridvals(a1primeindexes_tilde), a1_gridvals(level1ii(ii)+1:level1ii(ii+1)-1), a2_gridvals, z_val, ReturnFnParamsVec,3,0);
+                        ReturnMatrix_ii_d3z_tilde=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],maxgap_tilde(ii)+1,level1iidiff(ii),n_a2,special_n_bothz, d123_gridvals_val, a1_gridvals(a1primeindexes_tilde), a1_gridvals(level1ii(ii)+1:level1ii(ii+1)-1), a2_gridvals, z_val, ReturnFnParamsCell,3,0);
                         d2aprime_tilde=d2ind+N_d2*(a1primeindexes_tilde-1)+N_d2*N_a1*a2ind;
                         entireRHS_ii_d3z_tilde=ReturnMatrix_ii_d3z_tilde+DiscountedEV_z_tilde(d2aprime_tilde);
                         [~,maxindex_tilde]=max(entireRHS_ii_d3z_tilde,[],2);
@@ -1195,7 +1209,7 @@ for reverse_j=1:N_j-1
 
                 midpoint_tilde=max(min(midpoint_tilde,n_a1(1)-1),2);
                 a1primeindexesfine_tilde=(midpoint_tilde+(midpoint_tilde-1)*n2short)+(-n2short-1:1:1+n2short);
-                ReturnMatrix_ii_d3z_tilde=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n2long,n_a1,n_a2,special_n_bothz, d123_gridvals_val, a1prime_grid(a1primeindexesfine_tilde), a1_gridvals, a2_gridvals, z_val, ReturnFnParamsVec,2,0);
+                ReturnMatrix_ii_d3z_tilde=CreateReturnFnMatrix_ExpAsset_Disc(ReturnFn, n_d1,[n_d2,1],n2long,n_a1,n_a2,special_n_bothz, d123_gridvals_val, a1prime_grid(a1primeindexesfine_tilde), a1_gridvals, a2_gridvals, z_val, ReturnFnParamsCell,2,0);
                 d2a1primea2_tilde=d2ind+N_d2*(a1primeindexesfine_tilde-1)+N_d2*N_a1prime*a2ind;
                 entireRHS_ii_d3z_tilde=ReturnMatrix_ii_d3z_tilde+reshape(DiscountedEVinterp_z_tilde(d2a1primea2_tilde(:)),[N_d12*n2long,N_a1*N_a2]);
                 [Vtempii_tilde,maxindexL2_tilde]=max(entireRHS_ii_d3z_tilde,[],1);

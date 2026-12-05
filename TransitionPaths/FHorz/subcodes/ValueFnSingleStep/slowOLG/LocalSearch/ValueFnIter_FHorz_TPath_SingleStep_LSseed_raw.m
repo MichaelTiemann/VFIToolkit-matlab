@@ -35,7 +35,7 @@ for reverse_j=0:N_j-1
     jj=N_j-reverse_j;
 
     % Create a vector containing all the return function parameters (in order)
-    ReturnFnParamsVec=CreateVectorFromParams(Parameters, ReturnFnParamNames,jj);
+    ReturnFnParamsCell=CreateCellFromParams(Parameters, ReturnFnParamNames,jj);
 
     if jj==N_j
         % terminal age has no continuation in TPath
@@ -47,15 +47,18 @@ for reverse_j=0:N_j-1
         VKronNext_j=Vtemp_j; % Has been presaved before it was replaced
         Vtemp_j=V(:,:,jj); % Grab this before it is replaced/updated
 
-        EV=VKronNext_j.*shiftdim(pi_z_J(:,:,jj)',-1);
-        EV(isnan(EV))=0; % multiplications of -Inf with 0 gives NaN, this replaces them with zeros (as the zeros come from the transition probabilities)
-        EV=sum(EV,2); % [N_a,1,N_z]
+        EVinf=(VKronNext_j==-Inf);
+        EV=VKronNext_j;
+        EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
+        EV=EV*pi_z_J(:,:,jj)';
+        EV(EVinf*(pi_z_J(:,:,jj)'>0)>0)=-Inf; % exact -Inf restoration
+        EV=reshape(EV,[N_a,1,N_z]); % [N_a,1,N_z]
         DiscountedEV=DiscountFactorParamsVec*EV;
     end
 
     % Level 1 keeps d and aprime in separate dimensions, (d,aprime,a,z), which is what the per-d max
     % below needs. EV depends on aprime, dimension 2, so it broadcasts as shiftdim(EV,-1).
-    ReturnMatrix=CreateReturnFnMatrix_Disc(ReturnFn, n_d, n_a, n_z, d_gridvals, a_grid, z_gridvals_J(:,:,jj), ReturnFnParamsVec,1);
+    ReturnMatrix=CreateReturnFnMatrix_Disc(ReturnFn, n_d, n_a, n_z, d_gridvals, a_grid, z_gridvals_J(:,:,jj), ReturnFnParamsCell,1);
     entireRHS=ReturnMatrix+shiftdim(DiscountedEV,-1);
 
     % Two maxima. The first is over aprime FOR EACH d and is the whole point of this raw.

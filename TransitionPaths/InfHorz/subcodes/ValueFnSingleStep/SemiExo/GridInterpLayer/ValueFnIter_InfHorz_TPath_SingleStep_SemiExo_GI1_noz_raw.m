@@ -50,7 +50,7 @@ n2aprime=length(aprime_grid);
 
 %%
 % Create a vector containing all the return function parameters (in order)
-ReturnFnParamsVec=CreateVectorFromParams(Parameters, ReturnFnParamNames);
+ReturnFnParamsCell=CreateCellFromParams(Parameters, ReturnFnParamNames);
 DiscountFactorParamsVec=CreateVectorFromParams(Parameters, DiscountFactorParamNames);
 DiscountFactorParamsVec=prod(DiscountFactorParamsVec);
 
@@ -60,16 +60,16 @@ EV=reshape(Vnext,[N_a,N_semiz]).*permute(pi_semiz,[4,2,1,3]); % [N_a,N_semizprim
 EV(isnan(EV))=0; % multiplications of -Inf with 0 gives NaN, this replaces them with zeros (as the zeros come from the transition probabilities)
 EV=reshape(sum(EV,2),[N_a,N_semiz,N_d2]); % sum over semiz', aprime-by-semiz-by-d2
 
-% Interpolate EV over aprime_grid
-EVinterp=reshape(interp1(a_grid,reshape(EV,[N_a,numel(EV)/N_a]),aprime_grid),[n2aprime,N_semiz,N_d2]); % aprime(fine)-by-semiz-by-d2
 
 %%
 if vfoptions.lowmemory==0
+    % Interpolate EV over aprime_grid
+    EVinterp=reshape(interp1(a_grid,reshape(EV,[N_a,numel(EV)/N_a]),aprime_grid),[n2aprime,N_semiz,N_d2]); % aprime(fine)-by-semiz-by-d2
     for d2_c=1:N_d2
         d12c_gridvals=d12_gridvals(:,:,d2_c);
         EVinterp_d2=EVinterp(:,:,d2_c); % [n2aprime,N_semiz]
 
-        ReturnMatrix_d2=CreateReturnFnMatrix_Disc(ReturnFn, special_n_d, n_a, n_semiz, d12c_gridvals, a_grid, semiz_gridvals, ReturnFnParamsVec,1); % [N_d1,N_a,N_a,N_semiz]
+        ReturnMatrix_d2=CreateReturnFnMatrix_Disc(ReturnFn, special_n_d, n_a, n_semiz, d12c_gridvals, a_grid, semiz_gridvals, ReturnFnParamsCell,1); % [N_d1,N_a,N_a,N_semiz]
         entireRHS=ReturnMatrix_d2+DiscountFactorParamsVec*reshape(EV(:,:,d2_c),[1,N_a,1,N_semiz]);
         % Treat standard problem as just being the first layer
         [~,maxindex]=max(entireRHS,[],2);
@@ -79,7 +79,7 @@ if vfoptions.lowmemory==0
         % midpoint is n_d1-by-1-by-n_a-by-n_semiz
         aprimeindexes=(midpoint+(midpoint-1)*n2short)+(-n2short-1:1:1+n2short); % aprime points either side of midpoint
         % aprime possibilities are n_d1-by-n2long-by-n_a-by-n_semiz
-        ReturnMatrix_d2ii=CreateReturnFnMatrix_Disc_DC1(ReturnFn, special_n_d, n_semiz, d12c_gridvals, reshape(aprime_grid(aprimeindexes),size(aprimeindexes)), a_grid, semiz_gridvals, ReturnFnParamsVec,2); % [N_d1*n2long,N_a,N_semiz]
+        ReturnMatrix_d2ii=CreateReturnFnMatrix_Disc_DC1(ReturnFn, special_n_d, n_semiz, d12c_gridvals, reshape(aprime_grid(aprimeindexes),size(aprimeindexes)), a_grid, semiz_gridvals, ReturnFnParamsCell,2); % [N_d1*n2long,N_a,N_semiz]
         aprimez=aprimeindexes+n2aprime*semizBind; % index into EVinterp_d2 [n2aprime,N_semiz]
         entireRHS_ii=ReturnMatrix_d2ii+DiscountFactorParamsVec*reshape(EVinterp_d2(aprimez),[N_d1*n2long,N_a,N_semiz]);
         [Vtemp,maxindex]=max(entireRHS_ii,[],1);
@@ -108,9 +108,9 @@ elseif vfoptions.lowmemory==1
 
         for z_c=1:N_semiz
             z_val=semiz_gridvals(z_c,:);
-            EVinterp_d2z=EVinterp(:,z_c,d2_c); % [n2aprime,1]
+            EVinterp_d2z=interp1(a_grid,EV(:,z_c,d2_c),aprime_grid(:)); % interpolate this shock only (lowmemory never holds every shock at once)
 
-            ReturnMatrix_d2z=CreateReturnFnMatrix_Disc(ReturnFn, special_n_d, n_a, special_n_semiz, d12c_gridvals, a_grid, z_val, ReturnFnParamsVec,1); % [N_d1,N_a,N_a]
+            ReturnMatrix_d2z=CreateReturnFnMatrix_Disc(ReturnFn, special_n_d, n_a, special_n_semiz, d12c_gridvals, a_grid, z_val, ReturnFnParamsCell,1); % [N_d1,N_a,N_a]
             entireRHS_z=ReturnMatrix_d2z+DiscountFactorParamsVec*reshape(EV(:,z_c,d2_c),[1,N_a]);
             % Treat standard problem as just being the first layer
             [~,maxindex]=max(entireRHS_z,[],2);
@@ -120,7 +120,7 @@ elseif vfoptions.lowmemory==1
             % midpoint is n_d1-by-1-by-n_a
             aprimeindexes=(midpoint+(midpoint-1)*n2short)+(-n2short-1:1:1+n2short); % aprime points either side of midpoint
             % aprime possibilities are n_d1-by-n2long-by-n_a
-            ReturnMatrix_d2ii=CreateReturnFnMatrix_Disc_DC1(ReturnFn, special_n_d, special_n_semiz, d12c_gridvals, reshape(aprime_grid(aprimeindexes),size(aprimeindexes)), a_grid, z_val, ReturnFnParamsVec,2); % [N_d1*n2long,N_a]
+            ReturnMatrix_d2ii=CreateReturnFnMatrix_Disc_DC1(ReturnFn, special_n_d, special_n_semiz, d12c_gridvals, reshape(aprime_grid(aprimeindexes),size(aprimeindexes)), a_grid, z_val, ReturnFnParamsCell,2); % [N_d1*n2long,N_a]
             entireRHS_ii=ReturnMatrix_d2ii+DiscountFactorParamsVec*reshape(EVinterp_d2z(aprimeindexes),[N_d1*n2long,N_a]);
             [Vtemp,maxindex]=max(entireRHS_ii,[],1);
 

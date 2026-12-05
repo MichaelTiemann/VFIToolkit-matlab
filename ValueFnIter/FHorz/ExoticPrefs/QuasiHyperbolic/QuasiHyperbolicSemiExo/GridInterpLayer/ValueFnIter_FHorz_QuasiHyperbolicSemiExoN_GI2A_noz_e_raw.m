@@ -72,7 +72,7 @@ L2a2_ford2alt=zeros(N_a,N_semiz,N_e,N_d2,'gpuArray');
 flag_ford2alt=2*ones(N_a,N_semiz,N_e,N_d2,'gpuArray');
 
 %% j=N_j
-ReturnFnParamsVec=CreateVectorFromParams(Parameters, ReturnFnParamNames, N_j);
+ReturnFnParamsCell=CreateCellFromParams(Parameters, ReturnFnParamNames, N_j);
 
 if ~isfield(vfoptions,'V_Jplus1')
 
@@ -80,12 +80,12 @@ if ~isfield(vfoptions,'V_Jplus1')
     for d2_c=1:N_d2
         d12c_gridvals=d12_gridvals(:,:,d2_c);
 
-        ReturnMatrix=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, n_semiz, n_e, d12c_gridvals, a1_grid, a2_grid, a1_grid, a2_grid, semiz_gridvals_J(:,:,N_j), e_gridvals_J(:,:,N_j), ReturnFnParamsVec, 1, 0);
+        ReturnMatrix=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, n_semiz, n_e, d12c_gridvals, a1_grid, a2_grid, a1_grid, a2_grid, semiz_gridvals_J(:,:,N_j), e_gridvals_J(:,:,N_j), ReturnFnParamsCell, 1, 0);
         [~,maxindex]=max(ReturnMatrix,[],2);
         midpoint=max(min(maxindex,n_a1-1),2);
 
         a1primeindexes=(midpoint+(midpoint-1)*n2short)+(-n2short-1:1:1+n2short);
-        ReturnMatrix_ii=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, n_semiz, n_e, d12c_gridvals, a1prime_grid(a1primeindexes), a2_grid, a1_grid, a2_grid, semiz_gridvals_J(:,:,N_j), e_gridvals_J(:,:,N_j), ReturnFnParamsVec, 2, 0);
+        ReturnMatrix_ii=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, n_semiz, n_e, d12c_gridvals, a1prime_grid(a1primeindexes), a2_grid, a1_grid, a2_grid, semiz_gridvals_J(:,:,N_j), e_gridvals_J(:,:,N_j), ReturnFnParamsCell, 2, 0);
         [Vtempii,maxindexL2]=max(ReturnMatrix_ii,[],1);
         maxindexL2d1=rem(maxindexL2-1,N_d1)+1;
         maxindexL2a=ceil(maxindexL2/N_d1);
@@ -117,12 +117,12 @@ if ~isfield(vfoptions,'V_Jplus1')
         for e_c=1:N_e
             e_val=e_gridvals_J(e_c,:,N_j);
 
-            ReturnMatrix=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, n_semiz, special_n_e, d12c_gridvals, a1_grid, a2_grid, a1_grid, a2_grid, semiz_gridvals_J(:,:,N_j), e_val, ReturnFnParamsVec, 1, 0);
+            ReturnMatrix=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, n_semiz, special_n_e, d12c_gridvals, a1_grid, a2_grid, a1_grid, a2_grid, semiz_gridvals_J(:,:,N_j), e_val, ReturnFnParamsCell, 1, 0);
             [~,maxindex]=max(ReturnMatrix,[],2);
             midpoint=max(min(maxindex,n_a1-1),2);
 
             a1primeindexes=(midpoint+(midpoint-1)*n2short)+(-n2short-1:1:1+n2short);
-            ReturnMatrix_ii=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, n_semiz, special_n_e, d12c_gridvals, a1prime_grid(a1primeindexes), a2_grid, a1_grid, a2_grid, semiz_gridvals_J(:,:,N_j), e_val, ReturnFnParamsVec, 2, 0);
+            ReturnMatrix_ii=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, n_semiz, special_n_e, d12c_gridvals, a1prime_grid(a1primeindexes), a2_grid, a1_grid, a2_grid, semiz_gridvals_J(:,:,N_j), e_val, ReturnFnParamsCell, 2, 0);
             [Vtempii,maxindexL2]=max(ReturnMatrix_ii,[],1);
             maxindexL2d1=rem(maxindexL2-1,N_d1)+1;
             maxindexL2a=ceil(maxindexL2/N_d1);
@@ -157,12 +157,12 @@ if ~isfield(vfoptions,'V_Jplus1')
             for e_c=1:N_e
                 e_val=e_gridvals_J(e_c,:,N_j);
 
-                ReturnMatrix=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, special_n_semiz, special_n_e, d12c_gridvals, a1_grid, a2_grid, a1_grid, a2_grid, semiz_val, e_val, ReturnFnParamsVec, 1, 0);
+                ReturnMatrix=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, special_n_semiz, special_n_e, d12c_gridvals, a1_grid, a2_grid, a1_grid, a2_grid, semiz_val, e_val, ReturnFnParamsCell, 1, 0);
                 [~,maxindex]=max(ReturnMatrix,[],2);
                 midpoint=max(min(maxindex,n_a1-1),2);
 
                 a1primeindexes=(midpoint+(midpoint-1)*n2short)+(-n2short-1:1:1+n2short);
-                ReturnMatrix_ii=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, special_n_semiz, special_n_e, d12c_gridvals, a1prime_grid(a1primeindexes), a2_grid, a1_grid, a2_grid, semiz_val, e_val, ReturnFnParamsVec, 2, 0);
+                ReturnMatrix_ii=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, special_n_semiz, special_n_e, d12c_gridvals, a1prime_grid(a1primeindexes), a2_grid, a1_grid, a2_grid, semiz_val, e_val, ReturnFnParamsCell, 2, 0);
                 [Vtempii,maxindexL2]=max(ReturnMatrix_ii,[],1);
                 maxindexL2d1=rem(maxindexL2-1,N_d1)+1;
                 maxindexL2a=ceil(maxindexL2/N_d1);
@@ -218,20 +218,23 @@ else
         pi_semiz=pi_semiz_J(:,:,d2_c,N_j);
 
       if vfoptions.lowmemory==0
-        EV=V_next.*shiftdim(pi_semiz',-1);
-        EV(isnan(EV))=0;
-        EV=sum(EV,2);
+        EVinf=(V_next==-Inf);
+        EV=V_next;
+        EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
+        EV=EV*pi_semiz';
+        EV(EVinf*(pi_semiz'>0)>0)=-Inf; % exact -Inf restoration
+        EV=reshape(EV,[N_a,1,N_semiz]);
         EV=reshape(EV,[N_a1,N_a2,1,1,N_semiz]);
         EVinterp=interp1(a1_grid,EV,a1prime_grid);
 
-        ReturnMatrix=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, n_semiz, n_e, d12c_gridvals, a1_grid, a2_grid, a1_grid, a2_grid, semiz_gridvals_J(:,:,N_j), e_gridvals_J(:,:,N_j), ReturnFnParamsVec, 1, 0);
+        ReturnMatrix=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, n_semiz, n_e, d12c_gridvals, a1_grid, a2_grid, a1_grid, a2_grid, semiz_gridvals_J(:,:,N_j), e_gridvals_J(:,:,N_j), ReturnFnParamsCell, 1, 0);
         %% Valt (beta) -- exponential discounter (also gives Policyalt)
         entireRHSalt=ReturnMatrix+beta*shiftdim(EV,-1);
         [~,maxindexalt]=max(entireRHSalt,[],2);
         midpointalt=max(min(maxindexalt,n_a1-1),2);
 
         a1primeindexesalt=(midpointalt+(midpointalt-1)*n2short)+(-n2short-1:1:1+n2short);
-        ReturnMatrix_iialt=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, n_semiz, n_e, d12c_gridvals, a1prime_grid(a1primeindexesalt), a2_grid, a1_grid, a2_grid, semiz_gridvals_J(:,:,N_j), e_gridvals_J(:,:,N_j), ReturnFnParamsVec, 2, 0);
+        ReturnMatrix_iialt=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, n_semiz, n_e, d12c_gridvals, a1prime_grid(a1primeindexesalt), a2_grid, a1_grid, a2_grid, semiz_gridvals_J(:,:,N_j), e_gridvals_J(:,:,N_j), ReturnFnParamsCell, 2, 0);
         aprimealt=a1primeindexesalt+N_a1fine*a2ind+N_a1fine*N_a2*semizBind;
         entireRHS_iialt=ReturnMatrix_iialt+beta*reshape(EVinterp(aprimealt),[N_d1*n2long*N_a2,N_a,N_semiz,N_e]);
         [Vtempiialt,maxindexL2alt]=max(entireRHS_iialt,[],1);
@@ -264,7 +267,7 @@ else
         midpoint=max(min(maxindex,n_a1-1),2);
 
         a1primeindexes=(midpoint+(midpoint-1)*n2short)+(-n2short-1:1:1+n2short);
-        ReturnMatrix_ii=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, n_semiz, n_e, d12c_gridvals, a1prime_grid(a1primeindexes), a2_grid, a1_grid, a2_grid, semiz_gridvals_J(:,:,N_j), e_gridvals_J(:,:,N_j), ReturnFnParamsVec, 2, 0);
+        ReturnMatrix_ii=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, n_semiz, n_e, d12c_gridvals, a1prime_grid(a1primeindexes), a2_grid, a1_grid, a2_grid, semiz_gridvals_J(:,:,N_j), e_gridvals_J(:,:,N_j), ReturnFnParamsCell, 2, 0);
         aprime=a1primeindexes+N_a1fine*a2ind+N_a1fine*N_a2*semizBind;
         entireRHS_ii=ReturnMatrix_ii+beta0beta*reshape(EVinterp(aprime),[N_d1*n2long*N_a2,N_a,N_semiz,N_e]);
         [Vtempii,maxindexL2]=max(entireRHS_ii,[],1);
@@ -292,22 +295,25 @@ else
         L2a2_ford2(:,:,:,d2_c)=shiftdim(maxindexL2a2,1);
 
       elseif vfoptions.lowmemory==1 % loop e, vectorise semiz
-        EV=V_next.*shiftdim(pi_semiz',-1);
-        EV(isnan(EV))=0;
-        EV=sum(EV,2);
+        EVinf=(V_next==-Inf);
+        EV=V_next;
+        EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
+        EV=EV*pi_semiz';
+        EV(EVinf*(pi_semiz'>0)>0)=-Inf; % exact -Inf restoration
+        EV=reshape(EV,[N_a,1,N_semiz]);
         EV=reshape(EV,[N_a1,N_a2,1,1,N_semiz]);
         EVinterp=interp1(a1_grid,EV,a1prime_grid);
         for e_c=1:N_e
             e_val=e_gridvals_J(e_c,:,N_j);
 
-            ReturnMatrix=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, n_semiz, special_n_e, d12c_gridvals, a1_grid, a2_grid, a1_grid, a2_grid, semiz_gridvals_J(:,:,N_j), e_val, ReturnFnParamsVec, 1, 0);
+            ReturnMatrix=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, n_semiz, special_n_e, d12c_gridvals, a1_grid, a2_grid, a1_grid, a2_grid, semiz_gridvals_J(:,:,N_j), e_val, ReturnFnParamsCell, 1, 0);
             %% Valt (beta) -- exponential discounter (also gives Policyalt)
             entireRHSalt=ReturnMatrix+beta*shiftdim(EV,-1);
             [~,maxindexalt]=max(entireRHSalt,[],2);
             midpointalt=max(min(maxindexalt,n_a1-1),2);
 
             a1primeindexesalt=(midpointalt+(midpointalt-1)*n2short)+(-n2short-1:1:1+n2short);
-            ReturnMatrix_iialt=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, n_semiz, special_n_e, d12c_gridvals, a1prime_grid(a1primeindexesalt), a2_grid, a1_grid, a2_grid, semiz_gridvals_J(:,:,N_j), e_val, ReturnFnParamsVec, 2, 0);
+            ReturnMatrix_iialt=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, n_semiz, special_n_e, d12c_gridvals, a1prime_grid(a1primeindexesalt), a2_grid, a1_grid, a2_grid, semiz_gridvals_J(:,:,N_j), e_val, ReturnFnParamsCell, 2, 0);
             aprimealt=a1primeindexesalt+N_a1fine*a2ind+N_a1fine*N_a2*semizBind;
             entireRHS_iialt=ReturnMatrix_iialt+beta*reshape(EVinterp(aprimealt),[N_d1*n2long*N_a2,N_a,N_semiz]);
             [Vtempiialt,maxindexL2alt]=max(entireRHS_iialt,[],1);
@@ -340,7 +346,7 @@ else
             midpoint=max(min(maxindex,n_a1-1),2);
 
             a1primeindexes=(midpoint+(midpoint-1)*n2short)+(-n2short-1:1:1+n2short);
-            ReturnMatrix_ii=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, n_semiz, special_n_e, d12c_gridvals, a1prime_grid(a1primeindexes), a2_grid, a1_grid, a2_grid, semiz_gridvals_J(:,:,N_j), e_val, ReturnFnParamsVec, 2, 0);
+            ReturnMatrix_ii=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, n_semiz, special_n_e, d12c_gridvals, a1prime_grid(a1primeindexes), a2_grid, a1_grid, a2_grid, semiz_gridvals_J(:,:,N_j), e_val, ReturnFnParamsCell, 2, 0);
             aprime=a1primeindexes+N_a1fine*a2ind+N_a1fine*N_a2*semizBind;
             entireRHS_ii=ReturnMatrix_ii+beta0beta*reshape(EVinterp(aprime),[N_d1*n2long*N_a2,N_a,N_semiz]);
             [Vtempii,maxindexL2]=max(entireRHS_ii,[],1);
@@ -379,14 +385,14 @@ else
             for e_c=1:N_e
                 e_val=e_gridvals_J(e_c,:,N_j);
 
-                ReturnMatrix=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, special_n_semiz, special_n_e, d12c_gridvals, a1_grid, a2_grid, a1_grid, a2_grid, semiz_val, e_val, ReturnFnParamsVec, 1, 0);
+                ReturnMatrix=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, special_n_semiz, special_n_e, d12c_gridvals, a1_grid, a2_grid, a1_grid, a2_grid, semiz_val, e_val, ReturnFnParamsCell, 1, 0);
                 %% Valt (beta) -- exponential discounter (also gives Policyalt)
                 entireRHSalt=ReturnMatrix+beta*shiftdim(EV,-1);
                 [~,maxindexalt]=max(entireRHSalt,[],2);
                 midpointalt=max(min(maxindexalt,n_a1-1),2);
 
                 a1primeindexesalt=(midpointalt+(midpointalt-1)*n2short)+(-n2short-1:1:1+n2short);
-                ReturnMatrix_iialt=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, special_n_semiz, special_n_e, d12c_gridvals, a1prime_grid(a1primeindexesalt), a2_grid, a1_grid, a2_grid, semiz_val, e_val, ReturnFnParamsVec, 2, 0);
+                ReturnMatrix_iialt=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, special_n_semiz, special_n_e, d12c_gridvals, a1prime_grid(a1primeindexesalt), a2_grid, a1_grid, a2_grid, semiz_val, e_val, ReturnFnParamsCell, 2, 0);
                 aprimealt=a1primeindexesalt+N_a1fine*a2ind;
                 entireRHS_iialt=ReturnMatrix_iialt+beta*reshape(EVinterp(aprimealt),[N_d1*n2long*N_a2,N_a]);
                 [Vtempiialt,maxindexL2alt]=max(entireRHS_iialt,[],1);
@@ -419,7 +425,7 @@ else
                 midpoint=max(min(maxindex,n_a1-1),2);
 
                 a1primeindexes=(midpoint+(midpoint-1)*n2short)+(-n2short-1:1:1+n2short);
-                ReturnMatrix_ii=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, special_n_semiz, special_n_e, d12c_gridvals, a1prime_grid(a1primeindexes), a2_grid, a1_grid, a2_grid, semiz_val, e_val, ReturnFnParamsVec, 2, 0);
+                ReturnMatrix_ii=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, special_n_semiz, special_n_e, d12c_gridvals, a1prime_grid(a1primeindexes), a2_grid, a1_grid, a2_grid, semiz_val, e_val, ReturnFnParamsCell, 2, 0);
                 aprime=a1primeindexes+N_a1fine*a2ind;
                 entireRHS_ii=ReturnMatrix_ii+beta0beta*reshape(EVinterp(aprime),[N_d1*n2long*N_a2,N_a]);
                 [Vtempii,maxindexL2]=max(entireRHS_ii,[],1);
@@ -483,7 +489,7 @@ for reverse_j=1:N_j-1
         fprintf('Finite horizon: %i of %i (counting backwards to 1) \n',jj, N_j)
     end
 
-    ReturnFnParamsVec=CreateVectorFromParams(Parameters, ReturnFnParamNames, jj);
+    ReturnFnParamsCell=CreateCellFromParams(Parameters, ReturnFnParamNames, jj);
     DiscountFactorParamsVec=CreateVectorFromParams(Parameters, DiscountFactorParamNames, jj);
     beta=prod(DiscountFactorParamsVec);
     beta0beta=beta0*beta;
@@ -495,20 +501,23 @@ for reverse_j=1:N_j-1
         pi_semiz=pi_semiz_J(:,:,d2_c,jj);
 
       if vfoptions.lowmemory==0
-        EV=V_next.*shiftdim(pi_semiz',-1);
-        EV(isnan(EV))=0;
-        EV=sum(EV,2);
+        EVinf=(V_next==-Inf);
+        EV=V_next;
+        EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
+        EV=EV*pi_semiz';
+        EV(EVinf*(pi_semiz'>0)>0)=-Inf; % exact -Inf restoration
+        EV=reshape(EV,[N_a,1,N_semiz]);
         EV=reshape(EV,[N_a1,N_a2,1,1,N_semiz]);
         EVinterp=interp1(a1_grid,EV,a1prime_grid);
 
-        ReturnMatrix=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, n_semiz, n_e, d12c_gridvals, a1_grid, a2_grid, a1_grid, a2_grid, semiz_gridvals_J(:,:,jj), e_gridvals_J(:,:,jj), ReturnFnParamsVec, 1, 0);
+        ReturnMatrix=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, n_semiz, n_e, d12c_gridvals, a1_grid, a2_grid, a1_grid, a2_grid, semiz_gridvals_J(:,:,jj), e_gridvals_J(:,:,jj), ReturnFnParamsCell, 1, 0);
         %% Valt (beta) -- exponential discounter (also gives Policyalt)
         entireRHSalt=ReturnMatrix+beta*shiftdim(EV,-1);
         [~,maxindexalt]=max(entireRHSalt,[],2);
         midpointalt=max(min(maxindexalt,n_a1-1),2);
 
         a1primeindexesalt=(midpointalt+(midpointalt-1)*n2short)+(-n2short-1:1:1+n2short);
-        ReturnMatrix_iialt=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, n_semiz, n_e, d12c_gridvals, a1prime_grid(a1primeindexesalt), a2_grid, a1_grid, a2_grid, semiz_gridvals_J(:,:,jj), e_gridvals_J(:,:,jj), ReturnFnParamsVec, 2, 0);
+        ReturnMatrix_iialt=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, n_semiz, n_e, d12c_gridvals, a1prime_grid(a1primeindexesalt), a2_grid, a1_grid, a2_grid, semiz_gridvals_J(:,:,jj), e_gridvals_J(:,:,jj), ReturnFnParamsCell, 2, 0);
         aprimealt=a1primeindexesalt+N_a1fine*a2ind+N_a1fine*N_a2*semizBind;
         entireRHS_iialt=ReturnMatrix_iialt+beta*reshape(EVinterp(aprimealt),[N_d1*n2long*N_a2,N_a,N_semiz,N_e]);
         [Vtempiialt,maxindexL2alt]=max(entireRHS_iialt,[],1);
@@ -541,7 +550,7 @@ for reverse_j=1:N_j-1
         midpoint=max(min(maxindex,n_a1-1),2);
 
         a1primeindexes=(midpoint+(midpoint-1)*n2short)+(-n2short-1:1:1+n2short);
-        ReturnMatrix_ii=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, n_semiz, n_e, d12c_gridvals, a1prime_grid(a1primeindexes), a2_grid, a1_grid, a2_grid, semiz_gridvals_J(:,:,jj), e_gridvals_J(:,:,jj), ReturnFnParamsVec, 2, 0);
+        ReturnMatrix_ii=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, n_semiz, n_e, d12c_gridvals, a1prime_grid(a1primeindexes), a2_grid, a1_grid, a2_grid, semiz_gridvals_J(:,:,jj), e_gridvals_J(:,:,jj), ReturnFnParamsCell, 2, 0);
         aprime=a1primeindexes+N_a1fine*a2ind+N_a1fine*N_a2*semizBind;
         entireRHS_ii=ReturnMatrix_ii+beta0beta*reshape(EVinterp(aprime),[N_d1*n2long*N_a2,N_a,N_semiz,N_e]);
         [Vtempii,maxindexL2]=max(entireRHS_ii,[],1);
@@ -569,22 +578,25 @@ for reverse_j=1:N_j-1
         L2a2_ford2(:,:,:,d2_c)=shiftdim(maxindexL2a2,1);
 
       elseif vfoptions.lowmemory==1 % loop e, vectorise semiz
-        EV=V_next.*shiftdim(pi_semiz',-1);
-        EV(isnan(EV))=0;
-        EV=sum(EV,2);
+        EVinf=(V_next==-Inf);
+        EV=V_next;
+        EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
+        EV=EV*pi_semiz';
+        EV(EVinf*(pi_semiz'>0)>0)=-Inf; % exact -Inf restoration
+        EV=reshape(EV,[N_a,1,N_semiz]);
         EV=reshape(EV,[N_a1,N_a2,1,1,N_semiz]);
         EVinterp=interp1(a1_grid,EV,a1prime_grid);
         for e_c=1:N_e
             e_val=e_gridvals_J(e_c,:,jj);
 
-            ReturnMatrix=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, n_semiz, special_n_e, d12c_gridvals, a1_grid, a2_grid, a1_grid, a2_grid, semiz_gridvals_J(:,:,jj), e_val, ReturnFnParamsVec, 1, 0);
+            ReturnMatrix=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, n_semiz, special_n_e, d12c_gridvals, a1_grid, a2_grid, a1_grid, a2_grid, semiz_gridvals_J(:,:,jj), e_val, ReturnFnParamsCell, 1, 0);
             %% Valt (beta) -- exponential discounter (also gives Policyalt)
             entireRHSalt=ReturnMatrix+beta*shiftdim(EV,-1);
             [~,maxindexalt]=max(entireRHSalt,[],2);
             midpointalt=max(min(maxindexalt,n_a1-1),2);
 
             a1primeindexesalt=(midpointalt+(midpointalt-1)*n2short)+(-n2short-1:1:1+n2short);
-            ReturnMatrix_iialt=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, n_semiz, special_n_e, d12c_gridvals, a1prime_grid(a1primeindexesalt), a2_grid, a1_grid, a2_grid, semiz_gridvals_J(:,:,jj), e_val, ReturnFnParamsVec, 2, 0);
+            ReturnMatrix_iialt=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, n_semiz, special_n_e, d12c_gridvals, a1prime_grid(a1primeindexesalt), a2_grid, a1_grid, a2_grid, semiz_gridvals_J(:,:,jj), e_val, ReturnFnParamsCell, 2, 0);
             aprimealt=a1primeindexesalt+N_a1fine*a2ind+N_a1fine*N_a2*semizBind;
             entireRHS_iialt=ReturnMatrix_iialt+beta*reshape(EVinterp(aprimealt),[N_d1*n2long*N_a2,N_a,N_semiz]);
             [Vtempiialt,maxindexL2alt]=max(entireRHS_iialt,[],1);
@@ -617,7 +629,7 @@ for reverse_j=1:N_j-1
             midpoint=max(min(maxindex,n_a1-1),2);
 
             a1primeindexes=(midpoint+(midpoint-1)*n2short)+(-n2short-1:1:1+n2short);
-            ReturnMatrix_ii=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, n_semiz, special_n_e, d12c_gridvals, a1prime_grid(a1primeindexes), a2_grid, a1_grid, a2_grid, semiz_gridvals_J(:,:,jj), e_val, ReturnFnParamsVec, 2, 0);
+            ReturnMatrix_ii=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, n_semiz, special_n_e, d12c_gridvals, a1prime_grid(a1primeindexes), a2_grid, a1_grid, a2_grid, semiz_gridvals_J(:,:,jj), e_val, ReturnFnParamsCell, 2, 0);
             aprime=a1primeindexes+N_a1fine*a2ind+N_a1fine*N_a2*semizBind;
             entireRHS_ii=ReturnMatrix_ii+beta0beta*reshape(EVinterp(aprime),[N_d1*n2long*N_a2,N_a,N_semiz]);
             [Vtempii,maxindexL2]=max(entireRHS_ii,[],1);
@@ -656,14 +668,14 @@ for reverse_j=1:N_j-1
             for e_c=1:N_e
                 e_val=e_gridvals_J(e_c,:,jj);
 
-                ReturnMatrix=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, special_n_semiz, special_n_e, d12c_gridvals, a1_grid, a2_grid, a1_grid, a2_grid, semiz_val, e_val, ReturnFnParamsVec, 1, 0);
+                ReturnMatrix=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, special_n_semiz, special_n_e, d12c_gridvals, a1_grid, a2_grid, a1_grid, a2_grid, semiz_val, e_val, ReturnFnParamsCell, 1, 0);
                 %% Valt (beta) -- exponential discounter (also gives Policyalt)
                 entireRHSalt=ReturnMatrix+beta*shiftdim(EV,-1);
                 [~,maxindexalt]=max(entireRHSalt,[],2);
                 midpointalt=max(min(maxindexalt,n_a1-1),2);
 
                 a1primeindexesalt=(midpointalt+(midpointalt-1)*n2short)+(-n2short-1:1:1+n2short);
-                ReturnMatrix_iialt=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, special_n_semiz, special_n_e, d12c_gridvals, a1prime_grid(a1primeindexesalt), a2_grid, a1_grid, a2_grid, semiz_val, e_val, ReturnFnParamsVec, 2, 0);
+                ReturnMatrix_iialt=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, special_n_semiz, special_n_e, d12c_gridvals, a1prime_grid(a1primeindexesalt), a2_grid, a1_grid, a2_grid, semiz_val, e_val, ReturnFnParamsCell, 2, 0);
                 aprimealt=a1primeindexesalt+N_a1fine*a2ind;
                 entireRHS_iialt=ReturnMatrix_iialt+beta*reshape(EVinterp(aprimealt),[N_d1*n2long*N_a2,N_a]);
                 [Vtempiialt,maxindexL2alt]=max(entireRHS_iialt,[],1);
@@ -696,7 +708,7 @@ for reverse_j=1:N_j-1
                 midpoint=max(min(maxindex,n_a1-1),2);
 
                 a1primeindexes=(midpoint+(midpoint-1)*n2short)+(-n2short-1:1:1+n2short);
-                ReturnMatrix_ii=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, special_n_semiz, special_n_e, d12c_gridvals, a1prime_grid(a1primeindexes), a2_grid, a1_grid, a2_grid, semiz_val, e_val, ReturnFnParamsVec, 2, 0);
+                ReturnMatrix_ii=CreateReturnFnMatrix_Disc_DC2A_e(ReturnFn, special_n_d, special_n_semiz, special_n_e, d12c_gridvals, a1prime_grid(a1primeindexes), a2_grid, a1_grid, a2_grid, semiz_val, e_val, ReturnFnParamsCell, 2, 0);
                 aprime=a1primeindexes+N_a1fine*a2ind;
                 entireRHS_ii=ReturnMatrix_ii+beta0beta*reshape(EVinterp(aprime),[N_d1*n2long*N_a2,N_a]);
                 [Vtempii,maxindexL2]=max(entireRHS_ii,[],1);

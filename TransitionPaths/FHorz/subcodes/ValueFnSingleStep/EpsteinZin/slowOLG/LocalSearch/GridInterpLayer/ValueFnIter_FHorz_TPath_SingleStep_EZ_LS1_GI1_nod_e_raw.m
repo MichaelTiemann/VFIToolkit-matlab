@@ -59,7 +59,7 @@ for reverse_j=0:N_j-1
     jj=N_j-reverse_j;
 
     % Create a vector containing all the return function parameters (in order)
-    ReturnFnParamsVec=CreateVectorFromParams(Parameters, ReturnFnParamNames,jj);
+    ReturnFnParamsCell=CreateCellFromParams(Parameters, ReturnFnParamNames,jj);
     DiscountFactorParamsVec=CreateVectorFromParams(Parameters, DiscountFactorParamNames,jj);
     DiscountFactorParamsVec=prod(DiscountFactorParamsVec);
     if vfoptions.EZoneminusbeta==1
@@ -109,9 +109,13 @@ for reverse_j=0:N_j-1
         temp=sum(temp.*pi_e_J(1,1,:,jj+1),3);
 
         %Calc the expectation term (except beta)
-        EV=temp.*shiftdim(pi_z_J(:,:,jj)',-1);
-        EV(isnan(EV))=0; %multiplications of -Inf with 0 gives NaN, this replaces them with zeros (as the zeros come from the transition probabilities)
-        EV=sum(EV,2); % sum over z', leaving a singular second dimension
+        EVinf=(temp==-Inf); EVpinf=(temp==Inf);
+        EV=temp;
+        EV(EVinf)=-1e250; EV(EVpinf)=1e250; EV(isnan(EV))=0; % stop +-Inf*0 -> NaN inside the product; a NaN entry contributes zero, as in the broadcast
+        EV=EV*pi_z_J(:,:,jj)';
+        EVinf=(EVinf*(pi_z_J(:,:,jj)'>0)>0); EVpinf=(EVpinf*(pi_z_J(:,:,jj)'>0)>0);
+        EV(EVinf)=-Inf; EV(EVpinf)=Inf; EV(EVinf&EVpinf)=NaN; % exact +-Inf restoration; Inf-Inf is NaN, as in the broadcast sum
+        EV=reshape(EV,[N_a,1,N_z]); % sum over z', leaving a singular second dimension
 
         % Interpolate EV over aprime_grid (BEFORE the certainty-equivalent power ^ezc6)
         EVinterp=interp1(a_grid,EV,aprime_grid');
@@ -140,7 +144,7 @@ for reverse_j=0:N_j-1
 
     %% LAYER 1: the coarse max over the window, on the COARSE temp4
     coarseindexes=shiftdim(loweredge_j,-1)+(0:1:2*n)'; % [nC,N_a,N_z,N_e], coarse indices
-    ReturnMatrix1=CreateReturnFnMatrix_Disc_DC1_nod_e(ReturnFn,n_z,n_e,a_grid(coarseindexes),a_grid,z_gridvals_J(:,:,jj),e_gridvals_J(:,:,jj),ReturnFnParamsVec,2);
+    ReturnMatrix1=CreateReturnFnMatrix_Disc_DC1_nod_e(ReturnFn,n_z,n_e,a_grid(coarseindexes),a_grid,z_gridvals_J(:,:,jj),e_gridvals_J(:,:,jj),ReturnFnParamsCell,2);
     becareful=isfinite(ReturnMatrix1); % a zero return is a value, not infeasible: 0^ezc2 is Inf when ezc2<0, and Inf^ezc7 is then the floor 0
     temp2=ReturnMatrix1;
     temp2(becareful)=ReturnMatrix1(becareful).^ezc2(jj);
@@ -159,7 +163,7 @@ for reverse_j=0:N_j-1
     %% LAYER 2: the interpolation layer, one coarse cell either side of the clamped midpoint, on temp4interp
     midpoint=loweredge_j+min(max(coarseoffset,1),2*n-1); % [N_a,N_z,N_e]
     aprimeindexes=shiftdim(midpoint+(midpoint-1)*n2short,-1)+(-n2short-1:1:1+n2short)'; % [n2long,N_a,N_z,N_e]
-    ReturnMatrix2=CreateReturnFnMatrix_Disc_DC1_nod_e(ReturnFn,n_z,n_e,aprime_grid(aprimeindexes),a_grid,z_gridvals_J(:,:,jj),e_gridvals_J(:,:,jj),ReturnFnParamsVec,2);
+    ReturnMatrix2=CreateReturnFnMatrix_Disc_DC1_nod_e(ReturnFn,n_z,n_e,aprime_grid(aprimeindexes),a_grid,z_gridvals_J(:,:,jj),e_gridvals_J(:,:,jj),ReturnFnParamsCell,2);
     becareful=isfinite(ReturnMatrix2); % a zero return is a value, not infeasible: 0^ezc2 is Inf when ezc2<0, and Inf^ezc7 is then the floor 0
     temp2=ReturnMatrix2; % ReturnMatrix2 itself stays raw, for the L2 flag
     temp2(becareful)=ReturnMatrix2(becareful).^ezc2(jj);

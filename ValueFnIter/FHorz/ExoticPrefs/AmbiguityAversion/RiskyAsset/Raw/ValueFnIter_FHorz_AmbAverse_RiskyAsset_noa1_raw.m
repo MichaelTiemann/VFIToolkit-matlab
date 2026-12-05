@@ -40,12 +40,12 @@ zind=shiftdim(gpuArray(0:1:N_z-1),-1);
 %% j=N_j
 
 % Create a vector containing all the return function parameters (in order)
-ReturnFnParamsVec=CreateVectorFromParams(Parameters, ReturnFnParamNames,N_j);
+ReturnFnParamsCell=CreateCellFromParams(Parameters, ReturnFnParamNames,N_j);
 
 if ~isfield(vfoptions,'V_Jplus1')
     if vfoptions.lowmemory==0
 
-        ReturnMatrix=CreateReturnFnMatrix_Case2_Disc(ReturnFn, n_d13, n_a, n_z, d13_gridvals, a_gridvals, z_gridvals_J(:,:,N_j), ReturnFnParamsVec);
+        ReturnMatrix=CreateReturnFnMatrix_Case2_Disc(ReturnFn, n_d13, n_a, n_z, d13_gridvals, a_gridvals, z_gridvals_J(:,:,N_j), ReturnFnParamsCell);
         % Calc the max and it's index
         [Vtemp,maxindex]=max(ReturnMatrix,[],1);
         V(:,:,N_j)=Vtemp;
@@ -57,7 +57,7 @@ if ~isfield(vfoptions,'V_Jplus1')
 
         for z_c=1:N_z
             z_val=z_gridvals_J(z_c,:,N_j);
-            ReturnMatrix_z=CreateReturnFnMatrix_Case2_Disc(ReturnFn, n_d13, n_a, special_n_z, d13_gridvals, a_gridvals, z_val, ReturnFnParamsVec);
+            ReturnMatrix_z=CreateReturnFnMatrix_Case2_Disc(ReturnFn, n_d13, n_a, special_n_z, d13_gridvals, a_gridvals, z_val, ReturnFnParamsCell);
             %Calc the max and it's index
             [Vtemp,maxindex]=max(ReturnMatrix_z,[],1);
             V(:,z_c,N_j)=Vtemp;
@@ -80,14 +80,17 @@ else
 
     if vfoptions.lowmemory==0
 
-        ReturnMatrix=CreateReturnFnMatrix_Case2_Disc(ReturnFn, n_d13, n_a, n_z, d13_gridvals, a_gridvals, z_gridvals_J(:,:,N_j), ReturnFnParamsVec);
+        ReturnMatrix=CreateReturnFnMatrix_Case2_Disc(ReturnFn, n_d13, n_a, n_z, d13_gridvals, a_gridvals, z_gridvals_J(:,:,N_j), ReturnFnParamsCell);
         % (d,aprime,a,z)
 
         ambEVstack=[]; % one slice per z-prior (the aprime lottery below is conditional on the prior)
         for amb_c0=1:n_ambiguity(N_j)
-            EV=EVpre.*shiftdim(ambiguity_pi_z_J(:,:,N_j,amb_c0)',-1);
-            EV(isnan(EV))=0; %multiplications of -Inf with 0 gives NaN, this replaces them with zeros (as the zeros come from the transition probabilities)
-            EV=sum(EV,2); % sum over z', leaving a singular second dimension
+            EVinf=(EVpre==-Inf);
+            EV=EVpre;
+            EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
+            EV=EV*ambiguity_pi_z_J(:,:,N_j,amb_c0)';
+            EV(EVinf*(ambiguity_pi_z_J(:,:,N_j,amb_c0)'>0)>0)=-Inf; % exact -Inf restoration
+            EV=reshape(EV,[N_a,1,N_z]); % sum over z', leaving a singular second dimension
             ambEVstack=cat(4,ambEVstack,EV);
         end
 
@@ -142,7 +145,7 @@ else
     elseif vfoptions.lowmemory>=1 % lm1 already does the most-looped variant, so it also serves the higher lowmemory values
         for z_c=1:N_z
             z_val=z_gridvals_J(z_c,:,N_j);
-            ReturnMatrix_z=CreateReturnFnMatrix_Case2_Disc(ReturnFn, n_d13, n_a, special_n_z, d13_gridvals, a_gridvals, z_val, ReturnFnParamsVec);
+            ReturnMatrix_z=CreateReturnFnMatrix_Case2_Disc(ReturnFn, n_d13, n_a, special_n_z, d13_gridvals, a_gridvals, z_val, ReturnFnParamsCell);
 
             %Calc the condl expectation term (except beta), which depends on z but
             %not on control variables
@@ -211,7 +214,7 @@ for reverse_j=1:N_j-1
     end
 
     % Create a vector containing all the return function parameters (in order)
-    ReturnFnParamsVec=CreateVectorFromParams(Parameters, ReturnFnParamNames,jj);
+    ReturnFnParamsCell=CreateCellFromParams(Parameters, ReturnFnParamNames,jj);
     DiscountFactorParamsVec=CreateVectorFromParams(Parameters, DiscountFactorParamNames,jj);
     DiscountFactorParamsVec=prod(DiscountFactorParamsVec);
 
@@ -224,14 +227,17 @@ for reverse_j=1:N_j-1
 
     if vfoptions.lowmemory==0
 
-        ReturnMatrix=CreateReturnFnMatrix_Case2_Disc(ReturnFn, n_d13, n_a, n_z, d13_gridvals, a_gridvals, z_gridvals_J(:,:,jj), ReturnFnParamsVec);
+        ReturnMatrix=CreateReturnFnMatrix_Case2_Disc(ReturnFn, n_d13, n_a, n_z, d13_gridvals, a_gridvals, z_gridvals_J(:,:,jj), ReturnFnParamsCell);
         % (d,aprime,a,z)
 
         ambEVstack=[]; % one slice per z-prior (the aprime lottery below is conditional on the prior)
         for amb_c0=1:n_ambiguity(jj)
-            EV=EVpre.*shiftdim(ambiguity_pi_z_J(:,:,jj,amb_c0)',-1);
-            EV(isnan(EV))=0; %multiplications of -Inf with 0 gives NaN, this replaces them with zeros (as the zeros come from the transition probabilities)
-            EV=sum(EV,2); % sum over z', leaving a singular second dimension
+            EVinf=(EVpre==-Inf);
+            EV=EVpre;
+            EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
+            EV=EV*ambiguity_pi_z_J(:,:,jj,amb_c0)';
+            EV(EVinf*(ambiguity_pi_z_J(:,:,jj,amb_c0)'>0)>0)=-Inf; % exact -Inf restoration
+            EV=reshape(EV,[N_a,1,N_z]); % sum over z', leaving a singular second dimension
             ambEVstack=cat(4,ambEVstack,EV);
         end
 
@@ -287,7 +293,7 @@ for reverse_j=1:N_j-1
     elseif vfoptions.lowmemory>=1 % lm1 already does the most-looped variant, so it also serves the higher lowmemory values
         for z_c=1:N_z
             z_val=z_gridvals_J(z_c,:,jj);
-            ReturnMatrix_z=CreateReturnFnMatrix_Case2_Disc(ReturnFn, n_d13, n_a, special_n_z, d13_gridvals, a_gridvals, z_val, ReturnFnParamsVec);
+            ReturnMatrix_z=CreateReturnFnMatrix_Case2_Disc(ReturnFn, n_d13, n_a, special_n_z, d13_gridvals, a_gridvals, z_val, ReturnFnParamsCell);
 
             %Calc the condl expectation term (except beta), which depends on z but
             %not on control variables

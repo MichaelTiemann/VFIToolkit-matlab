@@ -52,12 +52,12 @@ bothz_gridvals_J=[repmat(semiz_gridvals_J,N_z,1,1),repelem(z_gridvals_J,N_semiz,
 
 %% j=N_j
 
-ReturnFnParamsVec=CreateVectorFromParams(Parameters, ReturnFnParamNames,N_j);
+ReturnFnParamsCell=CreateCellFromParams(Parameters, ReturnFnParamNames,N_j);
 
 if ~isfield(vfoptions,'V_Jplus1')
     if vfoptions.lowmemory==0
 
-        ReturnMatrix=CreateReturnFnMatrix_Case2_Disc(ReturnFn, [n_d1,n_d3,n_d4], n_a, n_bothz, d1d3d4_gridvals, a_gridvals, bothz_gridvals_J(:,:,N_j), ReturnFnParamsVec);
+        ReturnMatrix=CreateReturnFnMatrix_Case2_Disc(ReturnFn, [n_d1,n_d3,n_d4], n_a, n_bothz, d1d3d4_gridvals, a_gridvals, bothz_gridvals_J(:,:,N_j), ReturnFnParamsCell);
         [Vtemp,maxindex]=max(ReturnMatrix,[],1);
         V(:,:,N_j)=Vtemp;
         d1d3_ind=rem(maxindex-1,N_d1*N_d3)+1;
@@ -69,7 +69,7 @@ if ~isfield(vfoptions,'V_Jplus1')
     else % lowmemory>=1: terminal has no continuation value, so looping over bothz suffices for every lowmemory level
         for z_c=1:N_bothz
             z_val=bothz_gridvals_J(z_c,:,N_j);
-            ReturnMatrix_z=CreateReturnFnMatrix_Case2_Disc(ReturnFn, [n_d1,n_d3,n_d4], n_a, special_n_bothz, d1d3d4_gridvals, a_gridvals, z_val, ReturnFnParamsVec);
+            ReturnMatrix_z=CreateReturnFnMatrix_Case2_Disc(ReturnFn, [n_d1,n_d3,n_d4], n_a, special_n_bothz, d1d3d4_gridvals, a_gridvals, z_val, ReturnFnParamsCell);
             [Vtemp,maxindex]=max(ReturnMatrix_z,[],1);
             V(:,z_c,N_j)=Vtemp;
             d1d3_ind=rem(maxindex-1,N_d1*N_d3)+1;
@@ -99,11 +99,14 @@ else
         for d4_c=1:N_d4
             pi_bothz=kron(pi_z_J(:,:,N_j), pi_semiz(:,:,d4_c));
             d1_d3_special_d4_gridvals=gpuArray(CreateGridvals([n_d1,n_d3,special_n_d4], [d1_grid; d3_grid; d4_gridvals(d4_c,:)'], 1));
-            ReturnMatrix_d4=CreateReturnFnMatrix_Case2_Disc(ReturnFn, [n_d1,n_d3,special_n_d4], n_a, n_bothz, d1_d3_special_d4_gridvals, a_gridvals, bothz_gridvals_J(:,:,N_j), ReturnFnParamsVec);
+            ReturnMatrix_d4=CreateReturnFnMatrix_Case2_Disc(ReturnFn, [n_d1,n_d3,special_n_d4], n_a, n_bothz, d1_d3_special_d4_gridvals, a_gridvals, bothz_gridvals_J(:,:,N_j), ReturnFnParamsCell);
 
-            EV=V_Jplus1.*shiftdim(pi_bothz',-1);
-            EV(isnan(EV))=0;
-            EV=sum(EV,2);
+            EVinf=(V_Jplus1==-Inf);
+            EV=V_Jplus1;
+            EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
+            EV=EV*pi_bothz';
+            EV(EVinf*(pi_bothz'>0)>0)=-Inf; % exact -Inf restoration
+            EV=reshape(EV,[N_a,1,N_bothz]);
 
             EV1=EV(aprimeIndex+N_a*((1:1:N_bothz)-1));
             EV2=EV((aprimeIndex+1)+N_a*((1:1:N_bothz)-1));
@@ -141,9 +144,12 @@ else
             pi_bothz=kron(pi_z_J(:,:,N_j), pi_semiz(:,:,d4_c));
             d1_d3_special_d4_gridvals=gpuArray(CreateGridvals([n_d1,n_d3,special_n_d4], [d1_grid; d3_grid; d4_gridvals(d4_c,:)'], 1));
 
-            EV=V_Jplus1.*shiftdim(pi_bothz',-1);
-            EV(isnan(EV))=0;
-            EV=sum(EV,2);
+            EVinf=(V_Jplus1==-Inf);
+            EV=V_Jplus1;
+            EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
+            EV=EV*pi_bothz';
+            EV(EVinf*(pi_bothz'>0)>0)=-Inf; % exact -Inf restoration
+            EV=reshape(EV,[N_a,1,N_bothz]);
 
             EV1=EV(aprimeIndex+N_a*((1:1:N_bothz)-1));
             EV2=EV((aprimeIndex+1)+N_a*((1:1:N_bothz)-1));
@@ -159,7 +165,7 @@ else
             for z_c=1:N_z
                 semizblock=(z_c-1)*N_semiz+(1:1:N_semiz);
                 z_valblock=bothz_gridvals_J(semizblock,:,N_j);
-                ReturnMatrix_d4z=CreateReturnFnMatrix_Case2_Disc(ReturnFn, [n_d1,n_d3,special_n_d4], n_a, [n_semiz,ones(1,length(n_z))], d1_d3_special_d4_gridvals, a_gridvals, z_valblock, ReturnFnParamsVec);
+                ReturnMatrix_d4z=CreateReturnFnMatrix_Case2_Disc(ReturnFn, [n_d1,n_d3,special_n_d4], n_a, [n_semiz,ones(1,length(n_z))], d1_d3_special_d4_gridvals, a_gridvals, z_valblock, ReturnFnParamsCell);
 
                 [ReturnMatrix_onlyd3,d1index]=max(reshape(ReturnMatrix_d4z,[N_d1,N_d3,N_a,N_semiz]),[],1);
                 entireRHS_d4z=shiftdim(ReturnMatrix_onlyd3+DiscountFactorParamsVec*EV_onlyd3(:,:,:,semizblock),1);
@@ -188,7 +194,7 @@ else
             d1_d3_special_d4_gridvals=gpuArray(CreateGridvals([n_d1,n_d3,special_n_d4], [d1_grid; d3_grid; d4_gridvals(d4_c,:)'], 1));
             for z_c=1:N_bothz
                 z_val=bothz_gridvals_J(z_c,:,N_j);
-                ReturnMatrix_d4z=CreateReturnFnMatrix_Case2_Disc(ReturnFn, [n_d1,n_d3,special_n_d4], n_a, special_n_bothz, d1_d3_special_d4_gridvals, a_gridvals, z_val, ReturnFnParamsVec);
+                ReturnMatrix_d4z=CreateReturnFnMatrix_Case2_Disc(ReturnFn, [n_d1,n_d3,special_n_d4], n_a, special_n_bothz, d1_d3_special_d4_gridvals, a_gridvals, z_val, ReturnFnParamsCell);
 
                 EV_z=V_Jplus1.*pi_bothz(z_c,:);
                 EV_z(isnan(EV_z))=0;
@@ -235,7 +241,7 @@ for reverse_j=1:N_j-1
         fprintf('Finite horizon: %i of %i \n',jj, N_j)
     end
 
-    ReturnFnParamsVec=CreateVectorFromParams(Parameters, ReturnFnParamNames,jj);
+    ReturnFnParamsCell=CreateCellFromParams(Parameters, ReturnFnParamNames,jj);
     DiscountFactorParamsVec=CreateVectorFromParams(Parameters, DiscountFactorParamNames,jj);
     DiscountFactorParamsVec=prod(DiscountFactorParamsVec);
 
@@ -254,11 +260,14 @@ for reverse_j=1:N_j-1
         for d4_c=1:N_d4
             pi_bothz=kron(pi_z_J(:,:,jj), pi_semiz(:,:,d4_c));
             d1_d3_special_d4_gridvals=gpuArray(CreateGridvals([n_d1,n_d3,special_n_d4], [d1_grid; d3_grid; d4_gridvals(d4_c,:)'], 1));
-            ReturnMatrix_d4=CreateReturnFnMatrix_Case2_Disc(ReturnFn, [n_d1,n_d3,special_n_d4], n_a, n_bothz, d1_d3_special_d4_gridvals, a_gridvals, bothz_gridvals_J(:,:,jj), ReturnFnParamsVec);
+            ReturnMatrix_d4=CreateReturnFnMatrix_Case2_Disc(ReturnFn, [n_d1,n_d3,special_n_d4], n_a, n_bothz, d1_d3_special_d4_gridvals, a_gridvals, bothz_gridvals_J(:,:,jj), ReturnFnParamsCell);
 
-            EV=V(:,:,jj+1).*shiftdim(pi_bothz',-1);
-            EV(isnan(EV))=0;
-            EV=sum(EV,2);
+            EVinf=(V(:,:,jj+1)==-Inf);
+            EV=V(:,:,jj+1);
+            EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
+            EV=EV*pi_bothz';
+            EV(EVinf*(pi_bothz'>0)>0)=-Inf; % exact -Inf restoration
+            EV=reshape(EV,[N_a,1,N_bothz]);
 
             EV1=EV(aprimeIndex+N_a*((1:1:N_bothz)-1));
             EV2=EV((aprimeIndex+1)+N_a*((1:1:N_bothz)-1));
@@ -296,9 +305,12 @@ for reverse_j=1:N_j-1
             pi_bothz=kron(pi_z_J(:,:,jj), pi_semiz(:,:,d4_c));
             d1_d3_special_d4_gridvals=gpuArray(CreateGridvals([n_d1,n_d3,special_n_d4], [d1_grid; d3_grid; d4_gridvals(d4_c,:)'], 1));
 
-            EV=V(:,:,jj+1).*shiftdim(pi_bothz',-1);
-            EV(isnan(EV))=0;
-            EV=sum(EV,2);
+            EVinf=(V(:,:,jj+1)==-Inf);
+            EV=V(:,:,jj+1);
+            EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
+            EV=EV*pi_bothz';
+            EV(EVinf*(pi_bothz'>0)>0)=-Inf; % exact -Inf restoration
+            EV=reshape(EV,[N_a,1,N_bothz]);
 
             EV1=EV(aprimeIndex+N_a*((1:1:N_bothz)-1));
             EV2=EV((aprimeIndex+1)+N_a*((1:1:N_bothz)-1));
@@ -314,7 +326,7 @@ for reverse_j=1:N_j-1
             for z_c=1:N_z
                 semizblock=(z_c-1)*N_semiz+(1:1:N_semiz);
                 z_valblock=bothz_gridvals_J(semizblock,:,jj);
-                ReturnMatrix_d4z=CreateReturnFnMatrix_Case2_Disc(ReturnFn, [n_d1,n_d3,special_n_d4], n_a, [n_semiz,ones(1,length(n_z))], d1_d3_special_d4_gridvals, a_gridvals, z_valblock, ReturnFnParamsVec);
+                ReturnMatrix_d4z=CreateReturnFnMatrix_Case2_Disc(ReturnFn, [n_d1,n_d3,special_n_d4], n_a, [n_semiz,ones(1,length(n_z))], d1_d3_special_d4_gridvals, a_gridvals, z_valblock, ReturnFnParamsCell);
 
                 [ReturnMatrix_onlyd3,d1index]=max(reshape(ReturnMatrix_d4z,[N_d1,N_d3,N_a,N_semiz]),[],1);
                 entireRHS_d4z=shiftdim(ReturnMatrix_onlyd3+DiscountFactorParamsVec*EV_onlyd3(:,:,:,semizblock),1);
@@ -343,7 +355,7 @@ for reverse_j=1:N_j-1
             d1_d3_special_d4_gridvals=gpuArray(CreateGridvals([n_d1,n_d3,special_n_d4], [d1_grid; d3_grid; d4_gridvals(d4_c,:)'], 1));
             for z_c=1:N_bothz
                 z_val=bothz_gridvals_J(z_c,:,jj);
-                ReturnMatrix_d4z=CreateReturnFnMatrix_Case2_Disc(ReturnFn, [n_d1,n_d3,special_n_d4], n_a, special_n_bothz, d1_d3_special_d4_gridvals, a_gridvals, z_val, ReturnFnParamsVec);
+                ReturnMatrix_d4z=CreateReturnFnMatrix_Case2_Disc(ReturnFn, [n_d1,n_d3,special_n_d4], n_a, special_n_bothz, d1_d3_special_d4_gridvals, a_gridvals, z_val, ReturnFnParamsCell);
 
                 EV_z=EV.*pi_bothz(z_c,:);
                 EV_z(isnan(EV_z))=0;

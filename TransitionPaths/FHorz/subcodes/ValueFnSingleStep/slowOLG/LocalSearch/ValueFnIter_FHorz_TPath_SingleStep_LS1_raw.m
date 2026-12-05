@@ -38,7 +38,7 @@ for reverse_j=0:N_j-1
     jj=N_j-reverse_j;
 
     % Create a vector containing all the return function parameters (in order)
-    ReturnFnParamsVec=CreateVectorFromParams(Parameters, ReturnFnParamNames,jj);
+    ReturnFnParamsCell=CreateCellFromParams(Parameters, ReturnFnParamNames,jj);
 
     if jj==N_j
         % terminal age has no continuation in TPath
@@ -50,9 +50,12 @@ for reverse_j=0:N_j-1
         VKronNext_j=Vtemp_j; % Has been presaved before it was replaced
         Vtemp_j=V(:,:,jj); % Grab this before it is replaced/updated
 
-        EV=VKronNext_j.*shiftdim(pi_z_J(:,:,jj)',-1);
-        EV(isnan(EV))=0; % multiplications of -Inf with 0 gives NaN, this replaces them with zeros (as the zeros come from the transition probabilities)
-        EV=sum(EV,2); % [N_a,1,N_z]
+        EVinf=(VKronNext_j==-Inf);
+        EV=VKronNext_j;
+        EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
+        EV=EV*pi_z_J(:,:,jj)';
+        EV(EVinf*(pi_z_J(:,:,jj)'>0)>0)=-Inf; % exact -Inf restoration
+        EV=reshape(EV,[N_a,1,N_z]); % [N_a,1,N_z]
         DiscountedEV=DiscountFactorParamsVec*EV;
     end
 
@@ -61,7 +64,7 @@ for reverse_j=0:N_j-1
 
     %% Return matrix on the window only
     % Level 3 returns [N_d,N_aprime,N_a,N_z] without folding d and aprime together
-    ReturnMatrix=CreateReturnFnMatrix_Disc_DC1(ReturnFn, n_d, n_z, d_gridvals, a_grid(aprimeindexes), a_grid, z_gridvals_J(:,:,jj), ReturnFnParamsVec,3);
+    ReturnMatrix=CreateReturnFnMatrix_Disc_DC1(ReturnFn, n_d, n_z, d_gridvals, a_grid(aprimeindexes), a_grid, z_gridvals_J(:,:,jj), ReturnFnParamsCell,3);
 
     aprimez=aprimeindexes+N_a*shiftdim((0:1:N_z-1),-2); % linear index into DiscountedEV, which is [N_a,1,N_z]
     entireRHS=ReturnMatrix+DiscountedEV(aprimez);

@@ -1,4 +1,4 @@
-function [V,Policy]=ValueFnIter_FHorz_TPath_SingleStep_DC2A_GI2A_nod_noz_raw(V,n_a, N_j, a_grid, ReturnFn, Parameters, DiscountFactorParamNames, ReturnFnParamNames, vfoptions)
+function [V,Policy,aprimeReferencePolicyNew]=ValueFnIter_FHorz_TPath_SingleStep_DC2A_GI2A_nod_noz_raw(V,n_a, N_j, a_grid, ReturnFn, Parameters, DiscountFactorParamNames, ReturnFnParamNames, vfoptions)
 % The V input is next period value fn (across all ages), the V output is this period.
 % divide-and-conquer in the first endo state
 
@@ -6,6 +6,12 @@ N_a=prod(n_a);
 
 Policy=zeros(3,N_a,N_j,'gpuArray'); % first dim is (a1prime midpoint,a2prime,a1prime L2)
 PolicyL2flag=2*ones(1,N_a,N_j,'gpuArray'); % L2 flag: 1=all to lower, 2=usual, 3=all to upper
+% THE THIRD OUTPUT is for vfoptions.localsearch, on a SEED sweep (vfoptions.localsearchseed, set by
+% Step1): the clamped COARSE a1prime midpoint per (a2prime,a,j), [N_a2,N_a,N_j] (no d),
+% as in ../../GridInterpLayer/GI2A/ValueFnIter_FHorz_TPath_SingleStep_GI2A_nod_noz_raw (see it for why). Only built when asked for.
+if nargout>2
+    aprimeReferencePolicyNew=zeros(n_a(2),N_a,N_j,'gpuArray');
+end
 
 %%
 n_a1=n_a(1);
@@ -47,10 +53,10 @@ a12ind=repmat(gpuArray(0:1:N_a1-1),1,N_a2)+N_a1*repelem(gpuArray(0:1:N_a2-1),1,N
 Vtemp_j=V(:,N_j);
 
 % Create a vector containing all the return function parameters (in order)
-ReturnFnParamsVec=CreateVectorFromParams(Parameters, ReturnFnParamNames, N_j);
+ReturnFnParamsCell=CreateCellFromParams(Parameters, ReturnFnParamNames, N_j);
 
 % n-Monotonicity
-ReturnMatrix_ii=CreateReturnFnMatrix_Disc_DC2A_nod_noz(ReturnFn, a1_grid, a2_grid, a1_grid(level1ii), a2_grid, ReturnFnParamsVec,1);
+ReturnMatrix_ii=CreateReturnFnMatrix_Disc_DC2A_nod_noz(ReturnFn, a1_grid, a2_grid, a1_grid(level1ii), a2_grid, ReturnFnParamsCell,1);
 
 % Calc the max and it's index
 [~,maxindex1]=max(ReturnMatrix_ii,[],1);
@@ -67,7 +73,7 @@ for ii=1:(vfoptions.level1n-1)
         % loweredge is 1-by-n_a2-by-1-by-n_a2
         aprimeindexes=loweredge+(0:1:maxgap(ii))';
         % aprime possibilities are (maxgap(ii)+1)-n_a2-by-1-by-n_a2
-        ReturnMatrix_ii=CreateReturnFnMatrix_Disc_DC2A_nod_noz(ReturnFn, a1_grid(aprimeindexes), a2_grid, a1_grid(level1ii(ii)+1:level1ii(ii+1)-1), a2_grid, ReturnFnParamsVec,1);
+        ReturnMatrix_ii=CreateReturnFnMatrix_Disc_DC2A_nod_noz(ReturnFn, a1_grid(aprimeindexes), a2_grid, a1_grid(level1ii(ii)+1:level1ii(ii+1)-1), a2_grid, ReturnFnParamsCell,1);
         [~,maxindex]=max(ReturnMatrix_ii,[],1);
         midpoints_jj(1,:,curraindex,:)=maxindex+(loweredge-1);
     else
@@ -78,10 +84,13 @@ end
 
 % Turn this into the 'midpoint'
 midpoints_jj=max(min(midpoints_jj,n_a1-1),2); % avoid the top end (inner), and avoid the bottom end (outer)
+if nargout>2
+    aprimeReferencePolicyNew(:,:,N_j)=reshape(midpoints_jj,[N_a2,N_a]); % seed reference, see top
+end
 % midpoint is 1-by-n_a2-by-n_a1-by-n_a2
 a1primeindexes=(midpoints_jj+(midpoints_jj-1)*n2short)+(-n2short-1:1:1+n2short)'; % aprime points either side of midpoint
 % aprime possibilities are n2long-by-n_a2-by-n_a1-by-n_a2
-ReturnMatrix_ii=CreateReturnFnMatrix_Disc_DC2A_nod_noz(ReturnFn,a1prime_grid(a1primeindexes),a2_grid,a1_grid,a2_grid,ReturnFnParamsVec,2);
+ReturnMatrix_ii=CreateReturnFnMatrix_Disc_DC2A_nod_noz(ReturnFn,a1prime_grid(a1primeindexes),a2_grid,a1_grid,a2_grid,ReturnFnParamsCell,2);
 [Vtempii,maxindexL2]=max(ReturnMatrix_ii,[],1);
 maxindexL2a1=rem(maxindexL2-1,n2long)+1;
 maxindexL2a2=ceil(maxindexL2/n2long);
@@ -105,7 +114,7 @@ for reverse_j=1:N_j-1
     jj=N_j-reverse_j;
 
     % Create a vector containing all the return function parameters (in order)
-    ReturnFnParamsVec=CreateVectorFromParams(Parameters, ReturnFnParamNames,jj);
+    ReturnFnParamsCell=CreateCellFromParams(Parameters, ReturnFnParamNames,jj);
     DiscountFactorParamsVec=CreateVectorFromParams(Parameters, DiscountFactorParamNames,jj);
     DiscountFactorParamsVec=prod(DiscountFactorParamsVec);
 
@@ -117,7 +126,7 @@ for reverse_j=1:N_j-1
     DiscountedEVinterp=interp1(a1_grid,DiscountedEV,a1prime_grid);
 
     % n-Monotonicity
-    ReturnMatrix_ii=CreateReturnFnMatrix_Disc_DC2A_nod_noz(ReturnFn, a1_grid, a2_grid, a1_grid(level1ii), a2_grid, ReturnFnParamsVec,1);
+    ReturnMatrix_ii=CreateReturnFnMatrix_Disc_DC2A_nod_noz(ReturnFn, a1_grid, a2_grid, a1_grid(level1ii), a2_grid, ReturnFnParamsCell,1);
 
     entireRHS_ii=ReturnMatrix_ii+DiscountedEV;
 
@@ -136,7 +145,7 @@ for reverse_j=1:N_j-1
             % loweredge is 1-by-n_a2-by-1-by-n_a2
             aprimeindexes=loweredge+(0:1:maxgap(ii))';
             % aprime possibilities are (maxgap(ii)+1)-n_a2-by-1-by-n_a2
-            ReturnMatrix_ii=CreateReturnFnMatrix_Disc_DC2A_nod_noz(ReturnFn, a1_grid(aprimeindexes), a2_grid, a1_grid(level1ii(ii)+1:level1ii(ii+1)-1), a2_grid, ReturnFnParamsVec,1);
+            ReturnMatrix_ii=CreateReturnFnMatrix_Disc_DC2A_nod_noz(ReturnFn, a1_grid(aprimeindexes), a2_grid, a1_grid(level1ii(ii)+1:level1ii(ii+1)-1), a2_grid, ReturnFnParamsCell,1);
             aprime=aprimeindexes+N_a1*a2ind;
             entireRHS_ii=ReturnMatrix_ii+DiscountedEV(reshape(aprime,[(maxgap(ii)+1),N_a2,1,N_a2])); % autoexpand level1iidiff(ii) in 3rd-dim
             [~,maxindex]=max(entireRHS_ii,[],1);
@@ -149,10 +158,13 @@ for reverse_j=1:N_j-1
 
     % Turn this into the 'midpoint'
     midpoints_jj=max(min(midpoints_jj,n_a1-1),2); % avoid the top end (inner), and avoid the bottom end (outer)
+    if nargout>2
+        aprimeReferencePolicyNew(:,:,jj)=reshape(midpoints_jj,[N_a2,N_a]); % seed reference, see top
+    end
     % midpoint is 1-by-n_a2-by-n_a1-by-n_a2
     a1primeindexes=(midpoints_jj+(midpoints_jj-1)*n2short)+(-n2short-1:1:1+n2short)'; % aprime points either side of midpoint
     % aprime possibilities are n2long-by-n_a2-by-n_a1-by-n_a2
-    ReturnMatrix_ii=CreateReturnFnMatrix_Disc_DC2A_nod_noz(ReturnFn,a1prime_grid(a1primeindexes),a2_grid, a1_grid, a2_grid,ReturnFnParamsVec,2);
+    ReturnMatrix_ii=CreateReturnFnMatrix_Disc_DC2A_nod_noz(ReturnFn,a1prime_grid(a1primeindexes),a2_grid, a1_grid, a2_grid,ReturnFnParamsCell,2);
     aprime=a1primeindexes+N_a1fine*a2ind;
     entireRHS_ii=ReturnMatrix_ii+reshape(DiscountedEVinterp(aprime),[n2long*N_a2,N_a]);
     [Vtempii,maxindexL2]=max(entireRHS_ii,[],1);

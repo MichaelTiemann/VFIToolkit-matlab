@@ -1,7 +1,10 @@
 function StationaryDist=StationaryDist_FHorz_ExpAsset_noz(jequaloneDist,AgeWeightParamNames,Policy,n_d,n_a,N_j,d_grid,a2_grid,Parameters,simoptions)
 
 %% Setup related to experience asset
-n_d2=n_d(end);
+if ~isfield(simoptions,'gpusparse')
+    simoptions.gpusparse=0; % =0 iterate the agent dist with sparse cpu matrices, =1 sparse gpu matrices, =2 full gpu matrices
+end
+n_d2=n_d(end-simoptions.l_dexperienceasset+1:end); % the last l_dexperienceasset decision variables control the experience asset(s)
 % Split endogenous assets into the standard ones and the experience asset
 l_a2=simoptions.experienceasset; % l_a2 = number of a2 (experience-asset) dims
 if length(n_a)<=l_a2
@@ -38,7 +41,7 @@ Policy=reshape(Policy,[size(Policy,1),N_a,N_j]);
 N_probs=2^l_a2; % 2 points (lower and upper index) per dimension of a2
 Policy_aprime=zeros(N_a,N_probs,N_j,'gpuArray');
 PolicyProbs=zeros(N_a,N_probs,N_j,'gpuArray');
-whichisdforexpasset=length(n_d);  % the d variable that influences the experience asset (last d)
+whichisdforexpasset=length(n_d)-simoptions.l_dexperienceasset+1:length(n_d);  % which decision variables influence the experience asset(s) (the last l_dexperienceasset decision variables)
 for jj=1:N_j
     aprimeFnParamsVec=CreateVectorFromParams(Parameters, aprimeFnParamNames,jj);
     [aprimeIndexes, aprimeProbs]=CreateaprimePolicyExperienceAsset(Policy(:,:,jj),simoptions.aprimeFn, whichisdforexpasset, n_d, n_a1, n_a2, 0, d_grid, a2_grid, aprimeFnParamsVec);
@@ -91,7 +94,7 @@ end
 
 if simoptions.gridinterplayer==0
 
-    StationaryDist=StationaryDist_FHorz_Iteration_nProbs_noz_raw(jequaloneDistKron,AgeWeightParamNames,Policy_aprime,PolicyProbs,N_probs,N_a,N_j,Parameters);
+    StationaryDist=StationaryDist_FHorz_Iteration_nProbs_noz_raw(jequaloneDistKron,AgeWeightParamNames,Policy_aprime,PolicyProbs,N_probs,N_a,N_j,Parameters,simoptions.gpusparse);
 
 elseif simoptions.gridinterplayer==1
     % The interpolation layer adds the two a1prime grid points: duplicate the a2 corners, the
@@ -111,7 +114,7 @@ elseif simoptions.gridinterplayer==1
     PolicyProbs(:,N_probs+1:2*N_probs,:)=PolicyProbs(:,N_probs+1:2*N_probs,:).*aprimeProbs_upper; % upper a1
     N_probs=2*N_probs;
 
-    StationaryDist=StationaryDist_FHorz_Iteration_nProbs_noz_raw(jequaloneDistKron,AgeWeightParamNames,Policy_aprime,PolicyProbs,N_probs,N_a,N_j,Parameters);
+    StationaryDist=StationaryDist_FHorz_Iteration_nProbs_noz_raw(jequaloneDistKron,AgeWeightParamNames,Policy_aprime,PolicyProbs,N_probs,N_a,N_j,Parameters,simoptions.gpusparse);
 end
 
 

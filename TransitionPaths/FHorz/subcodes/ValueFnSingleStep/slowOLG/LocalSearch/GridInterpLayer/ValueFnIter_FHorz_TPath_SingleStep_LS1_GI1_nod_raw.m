@@ -47,7 +47,7 @@ for reverse_j=0:N_j-1
     jj=N_j-reverse_j;
 
     % Create a vector containing all the return function parameters (in order)
-    ReturnFnParamsVec=CreateVectorFromParams(Parameters, ReturnFnParamNames,jj);
+    ReturnFnParamsCell=CreateCellFromParams(Parameters, ReturnFnParamNames,jj);
 
     if jj==N_j
         % terminal age has no continuation in TPath
@@ -61,9 +61,12 @@ for reverse_j=0:N_j-1
         VKronNext_j=Vtemp_j; % Has been presaved before it was replaced
         Vtemp_j=V(:,:,jj); % Grab this before it is replaced/updated
 
-        EV=VKronNext_j.*shiftdim(pi_z_J(:,:,jj)',-1);
-        EV(isnan(EV))=0; % multiplications of -Inf with 0 gives NaN, this replaces them with zeros (as the zeros come from the transition probabilities)
-        EV=sum(EV,2); % sum over z', leaving a singular second dimension
+        EVinf=(VKronNext_j==-Inf);
+        EV=VKronNext_j;
+        EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
+        EV=EV*pi_z_J(:,:,jj)';
+        EV(EVinf*(pi_z_J(:,:,jj)'>0)>0)=-Inf; % exact -Inf restoration
+        EV=reshape(EV,[N_a,1,N_z]); % sum over z', leaving a singular second dimension
 
         % Interpolate EV over aprime_grid
         EVinterp=interp1(a_grid,EV,aprime_grid);
@@ -73,7 +76,7 @@ for reverse_j=0:N_j-1
 
     %% LAYER 1: the coarse max over the window, on the COARSE EV
     coarseindexes=shiftdim(loweredge_j,-1)+(0:1:2*n)'; % [nC,N_a,N_z], coarse indices
-    ReturnMatrix1=CreateReturnFnMatrix_Disc_DC1_nod(ReturnFn,n_z,a_grid(coarseindexes),a_grid,z_gridvals_J(:,:,jj),ReturnFnParamsVec,2);
+    ReturnMatrix1=CreateReturnFnMatrix_Disc_DC1_nod(ReturnFn,n_z,a_grid(coarseindexes),a_grid,z_gridvals_J(:,:,jj),ReturnFnParamsCell,2);
     coarsez=coarseindexes+N_a*shiftdim((0:1:N_z-1),-1);
     entireRHS1=ReturnMatrix1+DiscountFactorParamsVec*reshape(EV(coarsez(:)),[nC,N_a,N_z]);
     [~,maxindex1]=max(entireRHS1,[],1);
@@ -86,7 +89,7 @@ for reverse_j=0:N_j-1
     %% LAYER 2: the interpolation layer, one coarse cell either side of the clamped midpoint
     midpoint=loweredge_j+min(max(coarseoffset,1),2*n-1); % [N_a,N_z]
     aprimeindexes=shiftdim(midpoint+(midpoint-1)*n2short,-1)+(-n2short-1:1:1+n2short)'; % [n2long,N_a,N_z]
-    ReturnMatrix2=CreateReturnFnMatrix_Disc_DC1_nod(ReturnFn,n_z,aprime_grid(aprimeindexes),a_grid,z_gridvals_J(:,:,jj),ReturnFnParamsVec,2);
+    ReturnMatrix2=CreateReturnFnMatrix_Disc_DC1_nod(ReturnFn,n_z,aprime_grid(aprimeindexes),a_grid,z_gridvals_J(:,:,jj),ReturnFnParamsCell,2);
     aprimez=aprimeindexes+n2aprime*shiftdim((0:1:N_z-1),-1);
     % Discounting applied AFTER the gather, the same order the GI raw uses
     entireRHS2=ReturnMatrix2+DiscountFactorParamsVec*reshape(EVinterp(aprimez(:)),[n2long,N_a,N_z]);
