@@ -130,6 +130,25 @@ if ~isempty(estimoptions.refinecheck_ngridinterp) && vfoptions.gridinterplayer==
     error('EstimateLifeCycleModel_MaximumLikelihood: estimoptions.refinecheck_ngridinterp needs the grid interpolation layer')
 end
 
+%% Experience asset with an iid shock: the value function and the likelihood must see the same one
+if ~isfield(vfoptions,'experienceassetu')
+    vfoptions.experienceassetu=0;
+end
+if ~isfield(simoptions,'experienceassetu')
+    simoptions.experienceassetu=0;
+end
+if vfoptions.experienceassetu~=simoptions.experienceassetu
+    error('EstimateLifeCycleModel_MaximumLikelihood: vfoptions.experienceassetu and simoptions.experienceassetu must be the same')
+end
+if simoptions.experienceassetu>=1
+    temp={'aprimeFn','n_u','u_grid','pi_u'};
+    for tt=1:length(temp)
+        if ~isfield(simoptions,temp{tt})
+            error('EstimateLifeCycleModel_MaximumLikelihood: to use experienceassetu you must define simoptions.%s (as well as vfoptions.%s)',temp{tt},temp{tt})
+        end
+    end
+end
+
 
 %% Setup for which parameters are being estimated. Create the parameters as a vector: estimparamsvec0.
 % Sometimes we want to omit parameters

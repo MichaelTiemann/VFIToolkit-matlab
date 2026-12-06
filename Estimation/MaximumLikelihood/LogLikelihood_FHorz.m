@@ -89,7 +89,18 @@ function [LogL,LogLi,LogLij,PopDist]=LogLikelihood_FHorz(Data,MeasurementError,j
 %            as StationaryDist. This is the distribution an individual has at the first age they are observed.
 %
 % Currently implemented for standard endogenous states (one to four), with or without d, z and e, and the grid interpolation
-% layer. Not yet for semi-exogenous states, experience assets, risky assets, or residual assets.
+% layer; and for an experience asset with an iid shock (simoptions.experienceassetu, below). Not yet for semi-exogenous states,
+% the other experience assets (experienceasset, experienceassetz, experienceassete, experienceassetze, experienceassetsemiz),
+% risky assets, residual assets, or inheritance assets.
+%
+% Experience asset with an iid shock (simoptions.experienceassetu=1 or 2, the last 1 or 2 endogenous states are the experience
+% assets a2): a2'=aprimeFn(d2,a2,u,params), with d2 the last simoptions.l_dexperienceassetu (default 1) decision variables and u
+% iid between periods (simoptions.n_u, u_grid, pi_u; the Policy does not depend on u). As in the agent distribution, a2' is put on
+% the two neighbouring a2 grid points with linear-interpolation weights, for each u with probability pi_u. Parameters of aprimeFn
+% can be estimated like any other parameter. u_grid and pi_u themselves are fixed inputs (nothing re-discretizes u when a
+% parameter changes); to estimate the dispersion of u, give a standardized u (e.g., the nodes and weights of a quadrature for
+% N(0,1)) and put the dispersion in aprimeFn, e.g., aprimeFn=@(h,H,u,sigma_u) (H+h)*exp(sigma_u*u-sigma_u^2/2); with u
+% N(0,1), exp(sigma_u*u-sigma_u^2/2) is a mean-one lognormal shock.
 
 %% Options
 if ~exist('simoptions','var')
@@ -119,16 +130,43 @@ if isfield(simoptions,'jequaloneDistAge')
         error('LogLikelihood_FHorz: simoptions.jequaloneDistAge other than 1 is not yet implemented')
     end
 end
+if ~isfield(simoptions,'experienceassetu')
+    simoptions.experienceassetu=0; % an experience asset with an iid shock u (the last simoptions.experienceassetu endogenous states, with simoptions.aprimeFn, n_u, u_grid, pi_u)
+end
+if ~isfield(simoptions,'l_dexperienceassetu')
+    simoptions.l_dexperienceassetu=1; % the number of decision variables (the last ones) that the experienceassetu depends on
+end
 % Things not yet implemented
 if prod(simoptions.n_semiz)>0
     error('LogLikelihood_FHorz: semi-exogenous states are not yet implemented')
 end
-temp={'experienceasset','experienceassetu','experienceassete','experienceassetz','experienceassetze','experienceassetsemiz','riskyasset','residualasset'};
+temp={'experienceasset','experienceassete','experienceassetz','experienceassetze','experienceassetsemiz','riskyasset','residualasset','inheritanceasset'};
 for tt=1:length(temp)
     if isfield(simoptions,temp{tt})
         if simoptions.(temp{tt})>=1
             error('LogLikelihood_FHorz: simoptions.%s is not yet implemented',temp{tt})
         end
+    end
+end
+% experienceassetu
+if simoptions.experienceassetu>=1
+    if simoptions.experienceassetu>2
+        error('LogLikelihood_FHorz: simoptions.experienceassetu can be 1 or 2 (the number of experience assets)')
+    end
+    if simoptions.experienceassetu>length(n_a)
+        error('LogLikelihood_FHorz: simoptions.experienceassetu is more than the number of endogenous states, length(n_a)')
+    end
+    if length(n_a)-simoptions.experienceassetu>4
+        error('LogLikelihood_FHorz: experienceassetu with more than four standard endogenous states is not yet implemented')
+    end
+    temp={'aprimeFn','n_u','u_grid','pi_u'};
+    for tt=1:length(temp)
+        if ~isfield(simoptions,temp{tt})
+            error('LogLikelihood_FHorz: to use experienceassetu you must define simoptions.%s',temp{tt})
+        end
+    end
+    if simoptions.gridinterplayer==1 && length(n_a)==simoptions.experienceassetu
+        error('LogLikelihood_FHorz: cannot use the grid interpolation layer (simoptions.gridinterplayer=1) with experienceassetu when there is no standard endogenous state (as for the value function iteration)')
     end
 end
 if ~exist('estimoptions','var')
@@ -531,37 +569,124 @@ jequaloneDist=reshape(jequaloneDist*statdist_u',[N_sD,1]); % with AR(1) measurem
 
 %% Transitions: next period aprime (with the grid interpolation layer lottery), as in StationaryDist_FHorz_Case1
 Policy=reshape(Policy,[size(Policy,1),N_a,N_zint*N_eint,N_j]);
-if l_a==1 % one endo state
-    Policy_aprime=Policy(l_d+1,:,:,:);
-elseif l_a==2 % two endo states
-    Policy_aprime=Policy(l_d+1,:,:,:)+n_a(1)*(Policy(l_d+2,:,:,:)-1);
-elseif l_a==3 % three endo states
-    Policy_aprime=Policy(l_d+1,:,:,:)+n_a(1)*(Policy(l_d+2,:,:,:)-1)+n_a(1)*n_a(2)*(Policy(l_d+3,:,:,:)-1);
-elseif l_a==4 % four endo states
-    Policy_aprime=Policy(l_d+1,:,:,:)+n_a(1)*(Policy(l_d+2,:,:,:)-1)+n_a(1)*n_a(2)*(Policy(l_d+3,:,:,:)-1)+n_a(1)*n_a(2)*n_a(3)*(Policy(l_d+4,:,:,:)-1);
+if simoptions.experienceassetu==0
+    if l_a==1 % one endo state
+        Policy_aprime=Policy(l_d+1,:,:,:);
+    elseif l_a==2 % two endo states
+        Policy_aprime=Policy(l_d+1,:,:,:)+n_a(1)*(Policy(l_d+2,:,:,:)-1);
+    elseif l_a==3 % three endo states
+        Policy_aprime=Policy(l_d+1,:,:,:)+n_a(1)*(Policy(l_d+2,:,:,:)-1)+n_a(1)*n_a(2)*(Policy(l_d+3,:,:,:)-1);
+    elseif l_a==4 % four endo states
+        Policy_aprime=Policy(l_d+1,:,:,:)+n_a(1)*(Policy(l_d+2,:,:,:)-1)+n_a(1)*n_a(2)*(Policy(l_d+3,:,:,:)-1)+n_a(1)*n_a(2)*n_a(3)*(Policy(l_d+4,:,:,:)-1);
+    else
+        error('Not yet implemented standard endogenous states with length(n_a)>4')
+    end
+    Policy_aprime=shiftdim(Policy_aprime,1); % [N_a,N_ze,N_j]
+    if simoptions.gridinterplayer==0
+        N_probs=1;
+        Policy_aprime=reshape(Policy_aprime,[N_a,N_zint*N_eint,1,N_j]);
+        PolicyProbs=ones([N_a,N_zint*N_eint,1,N_j],'gpuArray');
+    elseif simoptions.gridinterplayer==1
+        N_probs=2;
+        Policy_aprime=reshape(Policy_aprime,[N_a,N_zint*N_eint,1,N_j]);
+        Policy_aprime=repmat(Policy_aprime,1,1,2,1);
+        PolicyProbs=ones([N_a,N_zint*N_eint,2,N_j],'gpuArray');
+        % Policy_aprime(:,:,1,:) lower grid point for a1 is unchanged
+        Policy_aprime(:,:,2,:)=Policy_aprime(:,:,2,:)+1; % add one to a1, to get upper grid point
+        % L2flag override (1=force all weight to lower, 2=usual, 3=force all weight to upper)
+        L2index=Policy(end-1,:,:,:); % L2 index (end-1 because end is L2flag)
+        L2flag=Policy(end,:,:,:);
+        L2index(L2flag==1)=1;                        % force all weight to lower grid point
+        L2index(L2flag==3)=simoptions.ngridinterp+2; % force all weight to upper grid point
+        aprimeProbs_upper=reshape(shiftdim((L2index-1)/(simoptions.ngridinterp+1),1),[N_a,N_zint*N_eint,1,N_j]); % probability of upper grid point
+        PolicyProbs(:,:,1,:)=PolicyProbs(:,:,1,:).*(1-aprimeProbs_upper); % lower a1
+        PolicyProbs(:,:,2,:)=PolicyProbs(:,:,2,:).*aprimeProbs_upper; % upper a1
+    end
 else
-    error('Not yet implemented standard endogenous states with length(n_a)>4')
-end
-Policy_aprime=shiftdim(Policy_aprime,1); % [N_a,N_ze,N_j]
-if simoptions.gridinterplayer==0
-    N_probs=1;
-    Policy_aprime=reshape(Policy_aprime,[N_a,N_zint*N_eint,1,N_j]);
-    PolicyProbs=ones([N_a,N_zint*N_eint,1,N_j],'gpuArray');
-elseif simoptions.gridinterplayer==1
-    N_probs=2;
-    Policy_aprime=reshape(Policy_aprime,[N_a,N_zint*N_eint,1,N_j]);
-    Policy_aprime=repmat(Policy_aprime,1,1,2,1);
-    PolicyProbs=ones([N_a,N_zint*N_eint,2,N_j],'gpuArray');
-    % Policy_aprime(:,:,1,:) lower grid point for a1 is unchanged
-    Policy_aprime(:,:,2,:)=Policy_aprime(:,:,2,:)+1; % add one to a1, to get upper grid point
-    % L2flag override (1=force all weight to lower, 2=usual, 3=force all weight to upper)
-    L2index=Policy(end-1,:,:,:); % L2 index (end-1 because end is L2flag)
-    L2flag=Policy(end,:,:,:);
-    L2index(L2flag==1)=1;                        % force all weight to lower grid point
-    L2index(L2flag==3)=simoptions.ngridinterp+2; % force all weight to upper grid point
-    aprimeProbs_upper=reshape(shiftdim((L2index-1)/(simoptions.ngridinterp+1),1),[N_a,N_zint*N_eint,1,N_j]); % probability of upper grid point
-    PolicyProbs(:,:,1,:)=PolicyProbs(:,:,1,:).*(1-aprimeProbs_upper); % lower a1
-    PolicyProbs(:,:,2,:)=PolicyProbs(:,:,2,:).*aprimeProbs_upper; % upper a1
+    % Experience asset with an iid shock (as StationaryDist_FHorz_ExpAssetu): the last simoptions.experienceassetu endogenous states
+    % are a2, with a2'=aprimeFn(d2,a2,u). The Policy does not depend on u (u is iid between periods), so a state has an a2' for
+    % each u, with probability pi_u, and each a2' is in general between two grid points of each a2 dimension. So a state goes to
+    % the 2^l_a2 corners of the a2 grid around each of its a2' (with the a1' of the Policy), with the linear-interpolation weights
+    % times pi_u: N_probs=N_u*2^l_a2 (corner cc, u uu is column (cc-1)*N_u+uu); with gridinterplayer=1 each is also split between
+    % the lower and upper a1' grid point (N_probs doubles).
+    % (The names n_uexp, N_uexp, u_gridexp, pi_uexp keep this shock apart from N_u and pi_u, the AR(1) measurement error components.)
+    l_a2=simoptions.experienceassetu;
+    if l_a==l_a2
+        n_a1=0; % no standard endogenous state
+        l_a1=0;
+        N_a1=1; % so that the a' index below is just the a2' corner
+    else
+        n_a1=n_a(1:end-l_a2);
+        l_a1=length(n_a1);
+        N_a1=prod(n_a1);
+    end
+    n_a2=n_a(end-l_a2+1:end);
+    a2_grid=gpuArray(a_grid(sum(n_a1)+1:end)); % on the gpu, so that the arrayfun of aprimeFn runs on the gpu
+    n_uexp=simoptions.n_u;
+    N_uexp=prod(n_uexp);
+    u_gridexp=gpuArray(simoptions.u_grid(:));
+    pi_uexp=reshape(gpuArray(simoptions.pi_u(:)),[1,1,N_uexp]);
+    whichisdforexpasset=l_d-simoptions.l_dexperienceassetu+1:l_d; % the last l_dexperienceassetu decision variables
+    temp=getAnonymousFnInputNames(simoptions.aprimeFn);
+    if length(temp)>(simoptions.l_dexperienceassetu+l_a2+length(n_uexp)+(l_a2>=2)) % the (l_a2>=2) term is the 'whicha' selector slot, which aprimeFn only takes when there are two experience assets
+        aprimeFnParamNames={temp{simoptions.l_dexperienceassetu+l_a2+length(n_uexp)+(l_a2>=2)+1:end}}; % the first inputs are (d2,a2,u), plus the 'whicha' selector when l_a2>=2
+    else
+        aprimeFnParamNames={};
+    end
+    N_probs=N_uexp*2^l_a2;
+    Policy_aprime=ones(N_a,N_zint*N_eint,N_probs,N_j,'gpuArray'); % age N_j is never used (there is no next period); ones so that its index is valid
+    PolicyProbs=zeros(N_a,N_zint*N_eint,N_probs,N_j,'gpuArray');
+    for jj=1:(N_j-1)
+        aprimeFnParamsVec=CreateVectorFromParams(Parameters,aprimeFnParamNames,jj);
+        [aprimeIndexes,aprimeProbs]=CreateaprimePolicyExperienceAssetu(Policy(:,:,:,jj),simoptions.aprimeFn,whichisdforexpasset,n_d,n_a1,n_a2,N_zint*N_eint,n_uexp,gpuArray(d_grid),a2_grid,u_gridexp,aprimeFnParamsVec);
+        % l_a2==1: [N_a,N_ze,N_u], the lower a2' grid point and its probability; l_a2==2: [N_a,2,N_ze,N_u], the same for each a2 dimension
+        % The a1' index of each state, zero-based (the a2' corner adds the rest)
+        a1primeoffset=zeros(N_a,N_zint*N_eint,'gpuArray');
+        for ii=1:l_a1
+            a1primeoffset=a1primeoffset+prod(n_a1(1:ii-1))*(reshape(Policy(l_d+ii,:,:,jj),[N_a,N_zint*N_eint])-1);
+        end
+        if l_a2==1
+            loIdx=reshape(aprimeIndexes,[N_a,N_zint*N_eint,N_uexp]);
+            probLo=reshape(aprimeProbs,[N_a,N_zint*N_eint,N_uexp]);
+            Policy_aprime(:,:,1:N_uexp,jj)=a1primeoffset+1+N_a1*(loIdx-1);
+            Policy_aprime(:,:,N_uexp+1:2*N_uexp,jj)=a1primeoffset+1+N_a1*loIdx;
+            PolicyProbs(:,:,1:N_uexp,jj)=probLo.*pi_uexp;
+            PolicyProbs(:,:,N_uexp+1:2*N_uexp,jj)=(1-probLo).*pi_uexp;
+        else % l_a2==2: the four corners of the a2 grid around (a2_1',a2_2')
+            loIdx_1=reshape(aprimeIndexes(:,1,:,:),[N_a,N_zint*N_eint,N_uexp]);
+            loIdx_2=reshape(aprimeIndexes(:,2,:,:),[N_a,N_zint*N_eint,N_uexp]);
+            prob_1=reshape(aprimeProbs(:,1,:,:),[N_a,N_zint*N_eint,N_uexp]);
+            prob_2=reshape(aprimeProbs(:,2,:,:),[N_a,N_zint*N_eint,N_uexp]);
+            bits=[0 0; 1 0; 0 1; 1 1];
+            for cc=1:4
+                a2Kron=(loIdx_1+bits(cc,1))+n_a2(1)*(loIdx_2+bits(cc,2)-1);
+                Policy_aprime(:,:,(cc-1)*N_uexp+1:cc*N_uexp,jj)=a1primeoffset+1+N_a1*(a2Kron-1);
+                if bits(cc,1)==0
+                    p1=prob_1;
+                else
+                    p1=1-prob_1;
+                end
+                if bits(cc,2)==0
+                    p2=prob_2;
+                else
+                    p2=1-prob_2;
+                end
+                PolicyProbs(:,:,(cc-1)*N_uexp+1:cc*N_uexp,jj)=p1.*p2.*pi_uexp;
+            end
+        end
+    end
+    if simoptions.gridinterplayer==1
+        % each column at the lower a1' grid point and at the one above it (a1 is the fastest index of a'), with the second-layer weights
+        % L2flag override (1=force all weight to lower, 2=usual, 3=force all weight to upper)
+        L2index=Policy(end-1,:,:,:); % L2 index (end-1 because end is L2flag)
+        L2flag=Policy(end,:,:,:);
+        L2index(L2flag==1)=1;                        % force all weight to lower grid point
+        L2index(L2flag==3)=simoptions.ngridinterp+2; % force all weight to upper grid point
+        aprimeProbs_upper=reshape(shiftdim((L2index-1)/(simoptions.ngridinterp+1),1),[N_a,N_zint*N_eint,1,N_j]); % probability of upper grid point
+        Policy_aprime=cat(3,Policy_aprime,Policy_aprime+1);
+        PolicyProbs=cat(3,PolicyProbs.*(1-aprimeProbs_upper),PolicyProbs.*aprimeProbs_upper);
+        N_probs=2*N_probs;
+    end
 end
 % Index into (aprime,z) [Tan improvement: z stays where it is, then pi_z, then e is put back in]
 Policy_aprimez=Policy_aprime+repmat(N_a*(0:1:N_zint-1),1,N_eint);
