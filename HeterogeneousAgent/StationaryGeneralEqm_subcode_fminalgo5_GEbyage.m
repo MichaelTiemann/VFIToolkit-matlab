@@ -1,8 +1,9 @@
-function [p_eqm_vec,GeneralEqmConditions]=StationaryGeneralEqm_subcode_fminalgo5_GEbyage(GeneralEqmConditionsFnOpt,GEparamsvec0,Parameters,GeneralEqmEqns,GEPriceParamNames,GEpriceindexesB,heteroagentoptions,N_j,GEpriceindexes)
+function [p_eqm_vec,GeneralEqmConditions]=StationaryGeneralEqm_subcode_fminalgo5_GEbyage(GeneralEqmConditionsFnOpt,GEparamsvec0,Parameters,GeneralEqmEqns,GEPriceParamNames,GEpriceindexesB,heteroagentoptions,N_i,N_j,GEpriceindexes)
 
+% N_i=1 without permanent types. Also used with permanent types when something depends on age (HeteroAgentStationaryEqm_Case1_FHorz_PType)
 % Update based on rules in heteroagentoptions.fminalgo5.howtoupdate
 % Set up the howtoupdate rules in the format needed
-heteroagentoptions=setupGEnewprice3_shooting(heteroagentoptions,GeneralEqmEqns,GEPriceParamNames,N_j,GEpriceindexes');
+heteroagentoptions=setupGEnewprice3_shooting(heteroagentoptions,GeneralEqmEqns,GEPriceParamNames,N_i,GEpriceindexes',N_j);
 
 % Get initial prices, p
 p_old_unconstrained=GEparamsvec0'; % row orientation, to match the add/factor/keepold rule vectors (rows)

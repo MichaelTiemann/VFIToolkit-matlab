@@ -552,7 +552,7 @@ if heteroagentoptions.maxiter>0 % Can use heteroagentoptions.maxiter=0 to just e
         if heteroagentoptions.useGEbyage==0
             [p_eqm_vec,GeneralEqmConditions]=StationaryGeneralEqm_subcode_fminalgo5(GeneralEqmConditionsFnOpt,GEparamsvec0,Parameters,GeneralEqmEqns,GEPriceParamNames,nGEParams,heteroagentoptions);
         else
-            [p_eqm_vec,GeneralEqmConditions]=StationaryGeneralEqm_subcode_fminalgo5_GEbyage(GeneralEqmConditionsFnOpt,GEparamsvec0,Parameters,GeneralEqmEqns,GEPriceParamNames,heteroagentoptions.GEpriceindexesB,heteroagentoptions,N_j,heteroagentoptions.GEpriceindexes);
+            [p_eqm_vec,GeneralEqmConditions]=StationaryGeneralEqm_subcode_fminalgo5_GEbyage(GeneralEqmConditionsFnOpt,GEparamsvec0,Parameters,GeneralEqmEqns,GEPriceParamNames,heteroagentoptions.GEpriceindexesB,heteroagentoptions,1,N_j,heteroagentoptions.GEpriceindexes); % N_i=1, no permanent types
         end
     elseif heteroagentoptions.fminalgo==6
         if ~isfield(heteroagentoptions,'lb') || ~isfield(heteroagentoptions,'ub')
@@ -572,7 +572,7 @@ if heteroagentoptions.maxiter>0 % Can use heteroagentoptions.maxiter=0 to just e
         if heteroagentoptions.useGEbyage==0
             [p_eqm_vec,GeneralEqmConditions]=StationaryGeneralEqm_subcode_fminalgo9_AndersonAcceleration(GeneralEqmConditionsFnOpt,GEparamsvec0,GeneralEqmEqns,GEPriceParamNames,nGEParams,heteroagentoptions);
         else
-            [p_eqm_vec,GeneralEqmConditions]=StationaryGeneralEqm_subcode_fminalgo9_AndersonAcceleration_GEbyage(GeneralEqmConditionsFnOpt,GEparamsvec0,GeneralEqmEqns,GEPriceParamNames,heteroagentoptions.GEpriceindexesB,heteroagentoptions,N_j,heteroagentoptions.GEpriceindexes);
+            [p_eqm_vec,GeneralEqmConditions]=StationaryGeneralEqm_subcode_fminalgo9_AndersonAcceleration_GEbyage(GeneralEqmConditionsFnOpt,GEparamsvec0,GeneralEqmEqns,GEPriceParamNames,heteroagentoptions.GEpriceindexesB,heteroagentoptions,1,N_j,heteroagentoptions.GEpriceindexes); % N_i=1, no permanent types
         end
     end
 

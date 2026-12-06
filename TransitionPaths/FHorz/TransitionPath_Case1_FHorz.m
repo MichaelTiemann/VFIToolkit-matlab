@@ -1339,7 +1339,7 @@ end
 
 
 %% If using a shooting algorithm, set that up
-transpathoptions=setupGEnewprice3_shooting(transpathoptions,GeneralEqmEqns,PricePathNames,N_j,PricePathSizeVec); % N_j goes in the N_i input, it is only used by GE_by_age
+transpathoptions=setupGEnewprice3_shooting(transpathoptions,GeneralEqmEqns,PricePathNames,1,PricePathSizeVec,N_j); % N_i=1 (no permanent types), N_j is only used by GE_by_age
 
 
 %% Check if using _tminus1 and/or _tplus1 variables.

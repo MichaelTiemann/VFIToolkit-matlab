@@ -123,6 +123,9 @@ else
     if ~isfield(transpathoptions,'stockvars')
         transpathoptions.stockvars={}; % 'stockvars' are prices where you write '_tminus1' and it should cumulate (to there will be a general eqm eqn that relates the _tminus1 to the t for a price in PricePath)
     end
+    if ~isfield(transpathoptions,'GE_by_age')
+        transpathoptions.GE_by_age={}; % names of general eqm eqns that depend on age: each is paired with an N_j-by-T price (one per ptype if also in GEptype), and returns N_j conditions per period (per ptype)
+    end
     % transpathoptions.updateageweights %Don't declare if not being used
 end
 
@@ -161,6 +164,42 @@ else
     end
 end
 
+%% General eqm eqns that depend on age (transpathoptions.GE_by_age)
+% A GE_by_age eqn is evaluated once per period with every input passed whole (scalar, or a 1-by-N_j row), and
+% returns N_j conditions, one for each column of its N_j-by-T price. If it is also in GEptype it is evaluated once
+% per ptype (on that ptype's parameters) and its price is N_j-by-T for each ptype. So GEcondnPath has, for each eqn,
+% (GEptype?N_i:1)*(GE_by_age?N_j:1) columns, in eqn order, with ptype as the outer index.
+% Reformat transpathoptions.GE_by_age from cell of names into vector of 1s and 0s
+temp=transpathoptions.GE_by_age;
+GEeqnNames=fieldnames(GeneralEqmEqns);
+transpathoptions.GE_by_age=zeros(1,length(GEeqnNames)); % 1 indicates that this general eqm condition depends on age
+for gg1=1:length(temp)
+    if ~any(strcmp(temp{gg1},GEeqnNames))
+        error('transpathoptions.GE_by_age contains %s, which is not one of the GeneralEqmEqns',temp{gg1})
+    end
+    transpathoptions.GE_by_age(strcmp(temp{gg1},GEeqnNames))=1;
+end
+% Everything that depends on age needs the same N_j for every ptype
+if isstruct(N_j)
+    temp=struct2cell(N_j);
+    N_j_common=temp{1};
+    if any(transpathoptions.GE_by_age==1)
+        for ii=2:length(temp)
+            if temp{ii}~=N_j_common
+                error('transpathoptions.GE_by_age (general eqm eqns that depend on age) requires every permanent type to have the same N_j')
+            end
+        end
+    end
+else
+    N_j_common=N_j;
+end
+% Which eqn each price is paired with (in howtoupdate), so that a price that is not a structure can be read as
+% depending on ptype or on age from its eqn (it matters when N_i=N_j)
+if transpathoptions.GEnewprice==2
+    temphowtoupdate=transpathoptions.GEnewprice2.howtoupdate;
+else
+    temphowtoupdate=transpathoptions.GEnewprice3.howtoupdate;
+end
 
 %% vfoptions and simoptions are set up per permanent type (below), make sure they exist
 if exist('vfoptions','var')==0
@@ -168,6 +207,45 @@ if exist('vfoptions','var')==0
 end
 if exist('simoptions','var')==0
     simoptions=struct();
+end
+
+%% CustomModelStats
+% transpathoptions.CustomModelStats is a fn, with the same inputs as heteroagentoptions.CustomModelStats in stationary
+% general eqm with permanent types, so the same fn can be used for both:
+%     CustomStats=CustomModelStats(V,Policy,AgentDist,Parameters,FnsToEvaluate,n_d,n_a,n_z,N_j,Names_i,d_grid,a_grid,z_gridvals_J,pi_z_J,transpathoptions,vfoptions,simoptions)
+% It is evaluated once per period, after the AggVars of every ptype, and every field of CustomStats is put into
+% Parameters (and the parameters of each ptype), so the intermediateEqns and GeneralEqmEqns can use them. V, Policy and
+% AgentDist are that period's, structures with a field per ptype in the standard shapes (AgentDist of each ptype
+% includes its age weights, and AgentDist.ptweights is that period's ptype weights, as StationaryDist).
+% As in stationary general eqm, transpathoptions.CustomModelStats_usergrids
+%    =0 (default): z_gridvals_J and pi_z_J are structures with a field per ptype, the internal joint-grid forms,
+%        [N_z,l_z,N_j] and [N_z,N_z,N_j-1], of that period
+%    =1: they are exactly the z_grid and pi_z the user input
+% vfoptions and simoptions are exactly what the user input.
+% transpathoptions.CustomModelStatsNames (optional) lists the names of the fields of CustomStats, which is needed to
+% use them with _tminus1 (they then work exactly as AggVars do with _tminus1, including transpathoptions.initialvalues)
+% Each ptype's single path iteration keeps that ptype's V, Policy and AgentDist of each period (internal
+% transpathoptions.CustomModelStatsStore=1), and TransitionPath_FHorz_PType_singlepathiter calls CustomModelStats.
+transpathoptions.useCustomModelStats=0; % internal
+if isfield(transpathoptions,'CustomModelStats')
+    transpathoptions.useCustomModelStats=1;
+    if ~isfield(transpathoptions,'CustomModelStats_usergrids')
+        transpathoptions.CustomModelStats_usergrids=0; % =0: pass internal z_gridvals_J & pi_z_J of the period (struct over ptypes); =1: pass exactly the z_grid & pi_z the user input
+    end
+    % Stash the inputs that are passed to CustomModelStats, so that user gets exactly what they input, not any internally reworked things
+    transpathoptions.CustomModelStatsInputs.FnsToEvaluate=FnsToEvaluate;
+    transpathoptions.CustomModelStatsInputs.n_d=n_d;
+    transpathoptions.CustomModelStatsInputs.n_a=n_a;
+    transpathoptions.CustomModelStatsInputs.n_z=n_z;
+    transpathoptions.CustomModelStatsInputs.N_j=N_j;
+    transpathoptions.CustomModelStatsInputs.d_grid=d_grid;
+    transpathoptions.CustomModelStatsInputs.a_grid=a_grid;
+    transpathoptions.CustomModelStatsInputs.z_grid=z_grid;
+    transpathoptions.CustomModelStatsInputs.pi_z=pi_z;
+    transpathoptions.CustomModelStatsInputs.vfoptions=vfoptions;
+    transpathoptions.CustomModelStatsInputs.simoptions=simoptions;
+elseif isfield(transpathoptions,'CustomModelStatsNames')
+    error('transpathoptions.CustomModelStatsNames is only for use with transpathoptions.CustomModelStats')
 end
 
 %% Get AgeWeights from Parameters
@@ -288,8 +366,25 @@ for pp=1:nPrices
             temp=temp';
         end
         PricePathCell{pp}=temp;
+        % The eqn this price is paired with (in howtoupdate), if it depends on age then so does this price
+        pricebyage=0;
+        for jj=1:size(temphowtoupdate,1)
+            if strcmp(temphowtoupdate{jj,2},PricePathNames{pp})
+                gg=find(strcmp(GEeqnNames,temphowtoupdate{jj,1}));
+                if ~isempty(gg)
+                    if transpathoptions.GE_by_age(gg)==1
+                        pricebyage=1;
+                        if transpathoptions.GEptype(gg)==1 && PTypeStructure.N_i>1
+                            error('PricePath.%s is paired (in howtoupdate) with the general eqm eqn %s, which depends on both permanent type and age, so it must be a structure with a field for every permanent type, each N_j-by-T',PricePathNames{pp},GEeqnNames{gg})
+                        end
+                    end
+                end
+            end
+        end
         % (with N_i=1 every price would pass the width test, but none of them depends on ptype)
-        if size(temp,2)==PTypeStructure.N_i && PTypeStructure.N_i>1
+        if pricebyage==1
+            PTypeStructure.PricePathWidth_ii(pp)=size(temp,2); % depends on age, not on ptype (the width is checked against N_j below)
+        elseif size(temp,2)==PTypeStructure.N_i && PTypeStructure.N_i>1
             PTypeStructure.PricePath_Idependsonptype(pp)=1;
             PTypeStructure.PricePathWidth_ii(pp)=1;
         else
@@ -307,6 +402,54 @@ for pp=1:nPrices
 end
 PricePathSizeVec=[cumsum(temp)-temp+1; cumsum(temp)]; % the columns of each price in PricePath (all N_i blocks of a price that depends on ptype)
 PricePathSizeVec_ii=[cumsum(PTypeStructure.PricePathWidth_ii)-PTypeStructure.PricePathWidth_ii+1; cumsum(PTypeStructure.PricePathWidth_ii)]; % the columns of each price in the PricePath seen by one ptype
+
+% Each general eqm eqn and the price it updates (in howtoupdate) must match: the price depends on ptype if and only if
+% the eqn is in GEptype, and each ptype's block of it is N_j-by-T if the eqn is in GE_by_age, and T-by-1 otherwise
+for gg=1:length(GEeqnNames)
+    for jj=1:size(temphowtoupdate,1)
+        if strcmp(temphowtoupdate{jj,1},GEeqnNames{gg})
+            pp=find(strcmp(PricePathNames,temphowtoupdate{jj,2}));
+            if ~isempty(pp)
+                if PTypeStructure.N_i>1 && transpathoptions.GEptype(gg)==1 && PTypeStructure.PricePath_Idependsonptype(pp)==0
+                    error('The general eqm eqn %s is in transpathoptions.GEptype, but the price it updates (in howtoupdate), %s, does not depend on permanent type',GEeqnNames{gg},PricePathNames{pp})
+                elseif PTypeStructure.N_i>1 && transpathoptions.GEptype(gg)==0 && PTypeStructure.PricePath_Idependsonptype(pp)==1
+                    error('The price %s depends on permanent type, so the general eqm eqn that updates it (in howtoupdate), %s, must be in transpathoptions.GEptype',PricePathNames{pp},GEeqnNames{gg})
+                end
+                if transpathoptions.GE_by_age(gg)==1 && PTypeStructure.PricePathWidth_ii(pp)~=N_j_common
+                    error('The general eqm eqn %s is in transpathoptions.GE_by_age, but the price it updates (in howtoupdate), %s, is not N_j-by-T (for each permanent type)',GEeqnNames{gg},PricePathNames{pp})
+                elseif transpathoptions.GE_by_age(gg)==0 && PTypeStructure.PricePathWidth_ii(pp)~=1
+                    error('The price %s is N_j-by-T (for each permanent type), so the general eqm eqn that updates it (in howtoupdate), %s, must be in transpathoptions.GE_by_age',PricePathNames{pp},GEeqnNames{gg})
+                end
+            end
+        end
+    end
+end
+
+%% The age weights can be a price (an N_j-by-T PricePath, for each ptype if it depends on ptype, solved for along with
+% the other prices, e.g. a population that depends on fertility). As in TransitionPath_Case1_FHorz, they then change
+% with every iteration, so there is no AgeWeights_T: each ptype's single path iteration builds each period's age
+% weights from its own block of that period's price, just before the AggVars.
+% transpathoptions.endogenousageweights and transpathoptions.ageweightsname are internal only.
+transpathoptions.endogenousageweights=0;
+transpathoptions.ageweightsname=AgeWeightsParamNames{1};
+if any(strcmp(PricePathNames,AgeWeightsParamNames{1}))
+    transpathoptions.endogenousageweights=1;
+    kk=find(strcmp(PricePathNames,AgeWeightsParamNames{1}));
+    if isstruct(N_j)
+        temp=struct2cell(N_j);
+        for ii=2:length(temp)
+            if temp{ii}~=N_j_common
+                error('The age weights, %s, are in PricePath, which requires every permanent type to have the same N_j',AgeWeightsParamNames{1})
+            end
+        end
+    end
+    if PTypeStructure.PricePathWidth_ii(kk)~=N_j_common
+        error('The age weights, %s, are in PricePath, so they must be N_j-by-T (for each permanent type)',AgeWeightsParamNames{1})
+    end
+    if isfield(ParamPath,AgeWeightsParamNames{1})
+        error('The age weights, %s, are in both PricePath and ParamPath; they can only be in one of them',AgeWeightsParamNames{1})
+    end
+end
 
 %% Constraints on the prices
 % transpathoptions.constrainpositive, constrain0to1 and constrainAtoB (with constrainAtoBlimits.(name)=[A,B]) take
@@ -628,6 +771,9 @@ for ii=1:PTypeStructure.N_i
     if prod(vfoptions_ii.n_semiz)>0 && (vfoptions_ii.experienceasset>=1 || vfoptions_ii.experienceassetz>=1)
         error('experienceasset (or experienceassetz) together with a semi-exogenous state is not yet implemented on a transition path (email me if you want this)')
     end
+    if transpathoptions_ii.useCustomModelStats==1 && (vfoptions_ii.experienceasset>=1 || vfoptions_ii.experienceassetz>=1)
+        error('transpathoptions.CustomModelStats is not yet implemented with an experience asset on a transition path (email me if you want this)')
+    end
 
     %% Go through everything which might be dependent on permanent type (PType)
     [n_d_ii,n_a_ii,d_grid_ii,a_grid_ii]=PType_setup_da(iistr,n_d,n_a,d_grid,a_grid);
@@ -717,8 +863,30 @@ for ii=1:PTypeStructure.N_i
     %% Implement new way of handling ReturnFn inputs
     ReturnFnParamNames_ii=ReturnFnParamNamesFn(ReturnFn_ii,n_d_ii,n_a_ii,n_z_ii,N_j_ii,vfoptions_ii,Parameters_ii);
 
+    %% CustomModelStats: this ptype's single path iteration keeps its V, Policy and AgentDist of each period, rather than calling CustomModelStats
+    if transpathoptions_ii.useCustomModelStats==1
+        transpathoptions_ii.CustomModelStatsStore=1;
+        if transpathoptions_ii.CustomModelStats_usergrids==0
+            % CustomModelStats is given z in the standard joint-grid form, which is the slowOLG one, whatever the fastOLG
+            % of the path. Copies taken BEFORE the setup (as in TransitionPath_Case1_FHorz).
+            transpathoptionsCMS_ii=transpathoptions_ii;
+            transpathoptionsCMS_ii.fastOLG=0;
+            simoptionsCMS_ii=simoptions_ii;
+            simoptionsCMS_ii.fastOLG=0;
+        end
+    end
+
     %% Set up exogenous shock processes
     [z_gridvals_J_ii, pi_z_J_ii, pi_z_J_sim_ii, e_gridvals_J_ii, pi_e_J_ii, pi_e_J_sim_ii, ze_gridvals_J_fastOLG_ii, transpathoptions_ii, simoptions_ii]=ExogShockSetup_FHorz_TPath(n_z_ii,z_grid_ii,pi_z_ii,N_a_ii,N_j_ii,T,Parameters_ii,PricePathNames,ParamPath_ii,ParamPathNames_ii,ParamPathSizeVec_ii,transpathoptions_ii,simoptions_ii,4);
+    if transpathoptions_ii.useCustomModelStats==1 && transpathoptions_ii.CustomModelStats_usergrids==0
+        % z_gridvals_J [N_z,l_z,N_j] and pi_z_J [N_z,N_z,N_j-1] of this ptype for CustomModelStats, and their paths [...,T] when z varies over the path
+        [transpathoptions_ii.CustomModelStatsInputs.z_gridvals_J, transpathoptions_ii.CustomModelStatsInputs.pi_z_J, ~, ~, ~, ~, ~, transpathoptionsCMS_ii]=ExogShockSetup_FHorz_TPath(n_z_ii,z_grid_ii,pi_z_ii,N_a_ii,N_j_ii,T,Parameters_ii,PricePathNames,ParamPath_ii,ParamPathNames_ii,ParamPathSizeVec_ii,transpathoptionsCMS_ii,simoptionsCMS_ii,3);
+        if transpathoptions_ii.zpathtrivial==0
+            transpathoptions_ii.CustomModelStatsInputs.z_gridvals_J_T=transpathoptionsCMS_ii.z_gridvals_J_T;
+            transpathoptions_ii.CustomModelStatsInputs.pi_z_J_T=transpathoptionsCMS_ii.pi_z_J_T;
+        end
+        clear transpathoptionsCMS_ii simoptionsCMS_ii
+    end
     % Convert z and e to age-dependent joint-grids and transition matrix
     % Sets up transpathoptions_ii.zpathtrivial, .epathtrivial, .gridsinGE (and the _T paths when they vary over the path)
 
@@ -830,73 +998,81 @@ for ii=1:PTypeStructure.N_i
 
     %% Get the age weights, check if they depend on path, and make sure they are the right shape
     % It is assumed there is only one Age Weight Parameter (name)). It can depend on ptype (structure, or N_i in one dimension)
-    AgeWeights_ii=gpuArray(Parameters_ii.(AgeWeightsParamNames{1}));
-    % If the AgeWeights do not vary over the transition, then we will just set them up now.
-    transpathoptions_ii.ageweightstrivial=1;
-    if all(size(AgeWeights_ii)==[N_j_ii,1])
-        % Does not depend on transition path period
-    elseif all(size(AgeWeights_ii)==[1,N_j_ii])
-        % Does not depend on transition path period
-        % Make AgeWeights a column vector
-        AgeWeights_ii=AgeWeights_ii';
-    else
-        fprintf('Following error applies to agent permanent type: %s \n',iistr)
-        error('The age weights parameter seems to be the wrong size')
-    end
-    AgeWeights_T_ii=repelem(AgeWeights_ii,1,T); % N_j-by-T
-    % Check ParamPath to see if the AgeWeights vary over the transition
-    temp=strcmp(ParamPathNames_ii,AgeWeightsParamNames{1});
-    if any(temp)
-        transpathoptions_ii.ageweightstrivial=0; % AgeWeights vary over the transition
-        [~,kk]=max(temp); % Get index for the AgeWeightsParamNames{1} in ParamPathNames_ii
-        % Create AgeWeights_T
-        AgeWeights_T_ii=ParamPath_ii(:,ParamPathSizeVec_ii(1,kk):ParamPathSizeVec_ii(2,kk))'; % N_j-by-T
-    end
-    AgeWeights_path1_ii=AgeWeights_T_ii(:,1); % period 1 of the age weights, kept for the check against the initial agent distribution (AgeWeights_T is reshaped below)
+    if transpathoptions_ii.endogenousageweights==0
+        AgeWeights_ii=gpuArray(Parameters_ii.(AgeWeightsParamNames{1}));
+        % If the AgeWeights do not vary over the transition, then we will just set them up now.
+        transpathoptions_ii.ageweightstrivial=1;
+        if all(size(AgeWeights_ii)==[N_j_ii,1])
+            % Does not depend on transition path period
+        elseif all(size(AgeWeights_ii)==[1,N_j_ii])
+            % Does not depend on transition path period
+            % Make AgeWeights a column vector
+            AgeWeights_ii=AgeWeights_ii';
+        else
+            fprintf('Following error applies to agent permanent type: %s \n',iistr)
+            error('The age weights parameter seems to be the wrong size')
+        end
+        AgeWeights_T_ii=repelem(AgeWeights_ii,1,T); % N_j-by-T
+        % Check ParamPath to see if the AgeWeights vary over the transition
+        temp=strcmp(ParamPathNames_ii,AgeWeightsParamNames{1});
+        if any(temp)
+            transpathoptions_ii.ageweightstrivial=0; % AgeWeights vary over the transition
+            [~,kk]=max(temp); % Get index for the AgeWeightsParamNames{1} in ParamPathNames_ii
+            % Create AgeWeights_T
+            AgeWeights_T_ii=ParamPath_ii(:,ParamPathSizeVec_ii(1,kk):ParamPathSizeVec_ii(2,kk))'; % N_j-by-T
+        end
+        AgeWeights_path1_ii=AgeWeights_T_ii(:,1); % period 1 of the age weights, kept for the check against the initial agent distribution (AgeWeights_T is reshaped below)
 
-    % Turn AgeWeights_T into appropriate size so that we can always just do AgentDist.*AgeWeights
-    % Currently it is N_j-by-T
-    if N_semiz_ii==0
-        if simoptions_ii.fastOLG==0
-            if N_e_ii==0
-                if N_z_ii==0
-                    AgeWeights_T_ii=repelem(shiftdim(AgeWeights_T_ii,-1),N_a_ii,1,1); % [N_a,N_j,T]
-                else
-                    AgeWeights_T_ii=repelem(shiftdim(AgeWeights_T_ii,-1),N_a_ii*N_z_ii,1,1); % [N_a*N_z,N_j,T]
+        % Turn AgeWeights_T into appropriate size so that we can always just do AgentDist.*AgeWeights
+        % Currently it is N_j-by-T
+        if N_semiz_ii==0
+            if simoptions_ii.fastOLG==0
+                if N_e_ii==0
+                    if N_z_ii==0
+                        AgeWeights_T_ii=repelem(shiftdim(AgeWeights_T_ii,-1),N_a_ii,1,1); % [N_a,N_j,T]
+                    else
+                        AgeWeights_T_ii=repelem(shiftdim(AgeWeights_T_ii,-1),N_a_ii*N_z_ii,1,1); % [N_a*N_z,N_j,T]
+                    end
+                else % N_e>0
+                    if N_z_ii==0
+                        AgeWeights_T_ii=repelem(shiftdim(AgeWeights_T_ii,-1),N_a_ii*N_e_ii,1,1); % [N_a*N_e,N_j,T]
+                    else
+                        AgeWeights_T_ii=repelem(shiftdim(AgeWeights_T_ii,-1),N_a_ii*N_z_ii*N_e_ii,1,1); % [N_a*N_z*N_e,N_j,T]
+                    end
                 end
-            else % N_e>0
-                if N_z_ii==0
-                    AgeWeights_T_ii=repelem(shiftdim(AgeWeights_T_ii,-1),N_a_ii*N_e_ii,1,1); % [N_a*N_e,N_j,T]
-                else
-                    AgeWeights_T_ii=repelem(shiftdim(AgeWeights_T_ii,-1),N_a_ii*N_z_ii*N_e_ii,1,1); % [N_a*N_z*N_e,N_j,T]
+            elseif simoptions_ii.fastOLG==1
+                if N_e_ii==0
+                    if N_z_ii==0
+                        AgeWeights_T_ii=repelem(AgeWeights_T_ii,N_a_ii,1); % [N_a*N_j,T]
+                    else
+                        AgeWeights_T_ii=repmat(repelem(AgeWeights_T_ii,N_a_ii,1),N_z_ii,1); % [N_a*N_j*N_z,T]
+                    end
+                else % N_e>0
+                    if N_z_ii==0
+                        AgeWeights_T_ii=repelem(reshape(AgeWeights_T_ii,[N_j_ii,1,T]),N_a_ii,N_e_ii); % [N_a*N_j,N_e,T]
+                    else
+                        AgeWeights_T_ii=repmat(repelem(reshape(AgeWeights_T_ii,[N_j_ii,1,T]),N_a_ii,1),N_z_ii,N_e_ii); % [N_a*N_j*N_z,N_e,T]
+                    end
                 end
             end
-        elseif simoptions_ii.fastOLG==1
-            if N_e_ii==0
-                if N_z_ii==0
-                    AgeWeights_T_ii=repelem(AgeWeights_T_ii,N_a_ii,1); % [N_a*N_j,T]
-                else
-                    AgeWeights_T_ii=repmat(repelem(AgeWeights_T_ii,N_a_ii,1),N_z_ii,1); % [N_a*N_j*N_z,T]
-                end
-            else % N_e>0
-                if N_z_ii==0
-                    AgeWeights_T_ii=repelem(reshape(AgeWeights_T_ii,[N_j_ii,1,T]),N_a_ii,N_e_ii); % [N_a*N_j,N_e,T]
-                else
-                    AgeWeights_T_ii=repmat(repelem(reshape(AgeWeights_T_ii,[N_j_ii,1,T]),N_a_ii,1),N_z_ii,N_e_ii); % [N_a*N_j*N_z,N_e,T]
+        else % semiz: dist carries the composite bothze=(semiz,z,e); shaped as without semiz, with bothz=(semiz,z) in place of z
+            if simoptions_ii.fastOLG==0
+                AgeWeights_T_ii=repelem(shiftdim(AgeWeights_T_ii,-1),N_a_ii*N_bothze_ii,1,1); % [N_a*N_bothze,N_j,T]
+            elseif simoptions_ii.fastOLG==1
+                % fastOLG dist is (a,j,bothz) with e trailing, the same as without semiz but with bothz=(semiz,z) in place of z
+                if N_e_ii==0
+                    AgeWeights_T_ii=repmat(repelem(AgeWeights_T_ii,N_a_ii,1),N_bothz_ii,1); % [N_a*N_j*N_bothz,T]
+                else % N_e>0
+                    AgeWeights_T_ii=repmat(repelem(reshape(AgeWeights_T_ii,[N_j_ii,1,T]),N_a_ii,1),N_bothz_ii,N_e_ii); % [N_a*N_j*N_bothz,N_e,T]
                 end
             end
         end
-    else % semiz: dist carries the composite bothze=(semiz,z,e); shaped as without semiz, with bothz=(semiz,z) in place of z
-        if simoptions_ii.fastOLG==0
-            AgeWeights_T_ii=repelem(shiftdim(AgeWeights_T_ii,-1),N_a_ii*N_bothze_ii,1,1); % [N_a*N_bothze,N_j,T]
-        elseif simoptions_ii.fastOLG==1
-            % fastOLG dist is (a,j,bothz) with e trailing, the same as without semiz but with bothz=(semiz,z) in place of z
-            if N_e_ii==0
-                AgeWeights_T_ii=repmat(repelem(AgeWeights_T_ii,N_a_ii,1),N_bothz_ii,1); % [N_a*N_j*N_bothz,T]
-            else % N_e>0
-                AgeWeights_T_ii=repmat(repelem(reshape(AgeWeights_T_ii,[N_j_ii,1,T]),N_a_ii,1),N_bothz_ii,N_e_ii); % [N_a*N_j*N_bothz,N_e,T]
-            end
-        end
+    else % endogenousageweights==1, the age weights are a price
+        transpathoptions_ii.ageweightstrivial=0; % AgeWeights vary over the transition
+        AgeWeights_T_ii=[]; % not used, the single path iteration builds each period's age weights from this ptype's block of the price
+        kk=find(strcmp(PricePathNames,AgeWeightsParamNames{1}));
+        PricePath0_ii=PricePath0(:,PTypeStructure.(iistr).RelevantPricePath);
+        AgeWeights_path1_ii=reshape(gather(PricePath0_ii(1,PricePathSizeVec_ii(1,kk):PricePathSizeVec_ii(2,kk))),[N_j_ii,1]); % period 1 of the age weights, kept for the check against the initial agent distribution
     end
 
     %% Setup for AgentDist_initial (includes a check that if AgeWeights do not change over the transition then they should match the initial agent distribution)
@@ -1238,12 +1414,14 @@ end
 %% GE eqns, switch from structure to cell setup
 GEeqnNames=fieldnames(GeneralEqmEqns);
 nGeneralEqmEqns=length(GEeqnNames);
-nGeneralEqmEqns_acrossptypes=sum(transpathoptions.GEptype==0)+N_i*sum(transpathoptions.GEptype==1);
+% Number of conditions of each general eqm eqn: N_i if it depends on ptype, N_j if on age, N_i*N_j if both
+GEeqnwidths=(1+(N_i-1)*(transpathoptions.GEptype==1)).*(1+(N_j_common-1)*(transpathoptions.GE_by_age==1));
+nGeneralEqmEqns_acrossptypes=sum(GEeqnwidths);
 % transpathoptions.multiGEweights is one weight per general eqm eqn. A general eqm condition that
-% depends on ptype is evaluated once per ptype and so occupies N_i consecutive entries of
-% GEcondnPath, in eqn order, so duplicate its weight N_i times to line the two up.
-if ~all(transpathoptions.GEptype==0)
-    transpathoptions.multiGEweights=repelem(transpathoptions.multiGEweights,1+(N_i-1)*(transpathoptions.GEptype==1));
+% depends on ptype (and/or age) is evaluated once per ptype (and gives N_j conditions) and so occupies
+% that many consecutive entries of GEcondnPath, in eqn order, so duplicate its weight to line the two up.
+if any(GEeqnwidths>1)
+    transpathoptions.multiGEweights=repelem(transpathoptions.multiGEweights,GEeqnwidths);
 end
 
 GeneralEqmEqnsCell=cell(1,nGeneralEqmEqns);
@@ -1259,7 +1437,7 @@ end
 
 
 %% Set up the shooting update (used by both GEnewprice=3, and by GEnewprice=2 which accelerates the same map)
-transpathoptions=setupGEnewprice3_shooting(transpathoptions,GeneralEqmEqns,PricePathNames,N_i,PricePathSizeVec);
+transpathoptions=setupGEnewprice3_shooting(transpathoptions,GeneralEqmEqns,PricePathNames,N_i,PricePathSizeVec,N_j_common);
 
 
 if transpathoptions.verbose==1
@@ -1383,16 +1561,19 @@ for pp=1:length(PricePathNames)
         end
     end
 end
-% GEcondnPath: a general eqm condition that depends on ptype has N_i columns, one per ptype, in eqn order
+% GEcondnPath: a general eqm condition that depends on ptype has N_i (blocks of) columns, one per ptype, in eqn order,
+% and one that depends on age has N_j columns (in each block). So an eqn is 1-by-(T-1), or N_j-by-(T-1) if it depends
+% on age, and if it depends on ptype it is a structure with one of these per ptype.
 gg_c=0;
 for gg=1:length(GEeqnNames)
+    width_gg=1+(N_j_common-1)*transpathoptions.GE_by_age(gg); % columns per ptype
     if transpathoptions.GEptype(gg)==0
-        gg_c=gg_c+1;
-        GEcondnPath.(GEeqnNames{gg})=GEcondnPathmatrix(:,gg_c)';
+        GEcondnPath.(GEeqnNames{gg})=GEcondnPathmatrix(:,gg_c+1:gg_c+width_gg)';
+        gg_c=gg_c+width_gg;
     else
         for ii=1:N_i
-            gg_c=gg_c+1;
-            GEcondnPath.(GEeqnNames{gg}).(PTypeStructure.Names_i{ii})=GEcondnPathmatrix(:,gg_c)';
+            GEcondnPath.(GEeqnNames{gg}).(PTypeStructure.Names_i{ii})=GEcondnPathmatrix(:,gg_c+1:gg_c+width_gg)';
+            gg_c=gg_c+width_gg;
         end
     end
 end

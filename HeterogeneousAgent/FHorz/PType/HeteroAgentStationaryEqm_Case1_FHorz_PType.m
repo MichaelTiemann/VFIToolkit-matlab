@@ -73,6 +73,7 @@ if exist('heteroagentoptions','var')==0
     heteroagentoptions.toleranceGEcondns=10^(-4); % Accuracy of general eqm eqns
     heteroagentoptions.maxiter=1000; % maximum iterations of optimization routine
     heteroagentoptions.GEptype={}; % zeros(1,length(fieldnames(GeneralEqmEqns))); % 1 indicates that this general eqm condition is 'conditional on permanent type' [input should be a cell of names; it gets reformatted internally to be this form]
+    heteroagentoptions.GE_by_age={}; % names of general eqm eqns that depend on age (each gives N_j conditions, per ptype if also in GEptype, paired with an N_j-by-1 price, per ptype if also in GEptype) [input is a cell of names; it gets reformatted internally to be a vector of 1s and 0s]
     % heteroagentoptions.GEusenames=0; % =1, can use '_name' for Params and AggVars in the general eqm eqns
     % Constrain parameters
     heteroagentoptions.constrainpositive={}; % names of parameters to constrained to be positive (gets converted to binary-valued vector below)
@@ -115,6 +116,9 @@ else
     end
     if ~isfield(heteroagentoptions,'GEptype')
         heteroagentoptions.GEptype={}; % zeros(1,length(fieldnames(GeneralEqmEqns))); % 1 indicates that this general eqm condition is 'conditional on permanent type' [input should be a cell of names; it gets reformatted internally to be this form]
+    end
+    if ~isfield(heteroagentoptions,'GE_by_age')
+        heteroagentoptions.GE_by_age={}; % names of general eqm eqns that depend on age (each gives N_j conditions, per ptype if also in GEptype, paired with an N_j-by-1 price, per ptype if also in GEptype) [input is a cell of names; it gets reformatted internally to be a vector of 1s and 0s]
     end
     % if ~isfield(heteroagentoptions,'GEusenames')
     %     heteroagentoptions.GEusenames=0; % =1, can use '_name' for Params and AggVars in the general eqm eqns
@@ -286,6 +290,43 @@ if any(heteroagentoptions.GEptype==1)
     end
 else
     heteroagentoptions.GEptype_vectoroutput=0;
+end
+
+%% General eqm eqns that depend on age (heteroagentoptions.GE_by_age)
+% A GE_by_age eqn is evaluated with every input passed whole (scalar, or a 1-by-N_j row) and returns N_j conditions, one
+% for each element of its N_j-by-1 price. If it is also in GEptype it is evaluated once per ptype (with the '_name'
+% inputs, as GEptype eqns are) and its price is N_j-by-1 for each ptype. So each eqn is (GEptype?N_i:1)*(GE_by_age?N_j:1)
+% conditions, in eqn order, with ptype as the outer index, and the prices are stacked in the same way.
+% Reformat heteroagentoptions.GE_by_age from cell of names into vector of 1s and 0s
+temp=heteroagentoptions.GE_by_age;
+GEeqnNames=fieldnames(GeneralEqmEqns);
+heteroagentoptions.GE_by_age=zeros(1,length(GEeqnNames));
+for gg2=1:length(temp)
+    if ~any(strcmp(GEeqnNames,temp{gg2}))
+        error('heteroagentoptions.GE_by_age contains %s, which is not one of the GeneralEqmEqns',temp{gg2})
+    end
+    heteroagentoptions.GE_by_age(strcmp(GEeqnNames,temp{gg2}))=1;
+end
+% N_j, which everything that depends on age needs to be the same for every ptype (checked below, once it is known whether anything does)
+if isstruct(N_j)
+    temp=struct2cell(N_j);
+    N_j_common=temp{1};
+    N_jsdiffer=0;
+    for ii=2:length(temp)
+        if temp{ii}~=N_j_common
+            N_jsdiffer=1;
+        end
+    end
+else
+    N_j_common=N_j;
+    N_jsdiffer=0;
+end
+if N_jsdiffer==1 && any(heteroagentoptions.GE_by_age==1) % refuse here, before the setup of each ptype (a price that is N_j-by-1 is checked below, once the prices are read)
+    error('General eqm eqns or prices that depend on age (heteroagentoptions.GE_by_age, or a general eqm price that is N_j-by-1) require every permanent type to have the same N_j')
+end
+if any(heteroagentoptions.GE_by_age==1)
+    % An eqn that depends on age gives N_j conditions (in each of its N_i blocks if it is also in GEptype), each gets the weight of the eqn
+    heteroagentoptions.multiGEweights=repelem(heteroagentoptions.multiGEweights,1+(N_j_common-1)*repelem(heteroagentoptions.GE_by_age,1+(N_i-1)*heteroagentoptions.GEptype));
 end
 
 %% If using _names, set up the parameters for this
@@ -690,28 +731,88 @@ end
 % GeneralEqmEqnParamNames is based on gg_c, so that they can differ when using by-ptype in which case they use '_name'
 
 
-%% Permit that some GEPriceParamNames might depend on PType
+%% Permit that some GEPriceParamNames might depend on PType (and/or on age)
+% A price depends on ptype when it is a structure (a field per ptype) or a vector of length N_i, and on age when it
+% (or each field of it) is N_j-by-1. GEparamsvec0 stacks them, a price that depends on ptype as N_i blocks (in Names_i
+% order), each of N_j elements if it also depends on age. GEpriceindexes gives the [start,end] of each price in it.
 GEparamsvec0=[]; % column vector
 GEpriceindexes=zeros(nGEprices,1);
 GEprice_ptype=zeros(nGEprices,1);
+GEprice_byage=zeros(nGEprices,1); % 1 if the price (each ptype's block of it) is N_j-by-1
 for pp=1:nGEprices
     if isstruct(Parameters.(GEPriceParamNames{pp}))
         for ii=1:PTypeStructure.N_i
             iistr=PTypeStructure.Names_i{ii};
-            GEparamsvec0=[GEparamsvec0; gather(Parameters.(GEPriceParamNames{pp}).(iistr))]; % reshape()' is making sure it is a row vector
+            GEparamsvec0=[GEparamsvec0; reshape(gather(Parameters.(GEPriceParamNames{pp}).(iistr)),[],1)]; % reshape() is making sure it is a column vector
+            if ii==1
+                width_ii=numel(Parameters.(GEPriceParamNames{pp}).(iistr));
+            elseif numel(Parameters.(GEPriceParamNames{pp}).(iistr))~=width_ii
+                error('The general eqm price %s is a structure (depends on permanent type), so it must be the same size for every permanent type',GEPriceParamNames{pp})
+            end
         end
-        GEpriceindexes(pp)=PTypeStructure.N_i;
+        GEpriceindexes(pp)=PTypeStructure.N_i*width_ii;
         GEprice_ptype(pp)=1;
+        if width_ii==N_j_common && N_j_common>1
+            GEprice_byage(pp)=1;
+        elseif width_ii~=1
+            error('The general eqm price %s is a structure (depends on permanent type), so each of its fields must be a scalar, or N_j-by-1 (depends on age)',GEPriceParamNames{pp})
+        end
     else
         GEparamsvec0=[GEparamsvec0;reshape(gather(Parameters.(GEPriceParamNames{pp})),[],1)]; % reshape() is making sure it is a column vector
-        GEpriceindexes(pp)=length(Parameters.(GEPriceParamNames{pp}));
-        if length(Parameters.(GEPriceParamNames{pp}))>1
-            GEprice_ptype(pp)=1;
+        GEpriceindexes(pp)=numel(Parameters.(GEPriceParamNames{pp}));
+        if numel(Parameters.(GEPriceParamNames{pp}))>1
+            if numel(Parameters.(GEPriceParamNames{pp}))==N_j_common && (N_j_common~=N_i || any(heteroagentoptions.GE_by_age==1))
+                if N_j_common==N_i
+                    error('The general eqm price %s has N_i=N_j elements, so it is not clear if it depends on permanent type or on age: give it as a structure with a field per permanent type if it depends on permanent type (it is then read as depending on age)',GEPriceParamNames{pp})
+                end
+                GEprice_byage(pp)=1;
+            else
+                GEprice_ptype(pp)=1;
+            end
         end
     end
 end
 GEpriceindexesB=[0; cumsum(GEpriceindexes)]; % unfortunately I have indexes set up different for GE and Calib, and transforming params follows calib
 GEpriceindexes=[[1; 1+cumsum(GEpriceindexes(1:end-1))],cumsum(GEpriceindexes)];
+
+% When anything depends on age, the _GEbyage subfn (and the _GEbyage fminalgo=5 and =9 subcodes) are used
+heteroagentoptions.useGEbyage=(any(heteroagentoptions.GE_by_age==1) || any(GEprice_byage==1)); % internal
+if heteroagentoptions.useGEbyage==1
+    if N_jsdiffer==1
+        error('General eqm eqns or prices that depend on age (heteroagentoptions.GE_by_age, or a general eqm price that is N_j-by-1) require every permanent type to have the same N_j')
+    end
+    if gpuDeviceCount==0 || (isfield(vfoptions,'parallel') && vfoptions.parallel~=2)
+        error('General eqm eqns or prices that depend on age (heteroagentoptions.GE_by_age, or a general eqm price that is N_j-by-1) are only implemented on the GPU (vfoptions.parallel=2)')
+    end
+    if N_p~=0
+        error('Cannot use n_p and p_grid with general eqm eqns or prices that depend on age (heteroagentoptions.GE_by_age, or a general eqm price that is N_j-by-1)')
+    end
+    % Shooting (and Anderson acceleration of shooting) updates each price from the eqn it is paired with in howtoupdate,
+    % so the price must depend on ptype if and only if the eqn does (GEptype), and on age if and only if the eqn does (GE_by_age)
+    if heteroagentoptions.fminalgo==5 || heteroagentoptions.fminalgo==9
+        if heteroagentoptions.fminalgo==5
+            temphowtoupdate=heteroagentoptions.fminalgo5.howtoupdate;
+        else
+            temphowtoupdate=heteroagentoptions.fminalgo9.howtoupdate;
+        end
+        for gg2=1:size(temphowtoupdate,1)
+            gg=find(strcmp(GEeqnNames,temphowtoupdate{gg2,1}));
+            pp=find(strcmp(GEPriceParamNames,temphowtoupdate{gg2,2}));
+            if isempty(gg)
+                error('howtoupdate row %i: %s is not one of the GeneralEqmEqns',gg2,temphowtoupdate{gg2,1})
+            end
+            if isempty(pp)
+                error('howtoupdate row %i: %s is not one of the GEPriceParamNames',gg2,temphowtoupdate{gg2,2})
+            end
+            if heteroagentoptions.GE_by_age(gg)~=GEprice_byage(pp)
+                error('howtoupdate pairs the general eqm eqn %s with the price %s, but only one of them depends on age (heteroagentoptions.GE_by_age, and a price that is N_j-by-1)',GEeqnNames{gg},GEPriceParamNames{pp})
+            end
+            if N_i>1 && heteroagentoptions.GEptype(gg)~=GEprice_ptype(pp)
+                error('howtoupdate pairs the general eqm eqn %s with the price %s, but only one of them depends on permanent type (heteroagentoptions.GEptype, and a price that is a structure or has N_i elements)',GEeqnNames{gg},GEPriceParamNames{pp})
+            end
+        end
+    end
+end
 
 % If the parameter is constrained in some way then we need to transform it
 [GEparamsvec0,heteroagentoptions]=ParameterConstraints_TransformParamsToUnconstrained(GEparamsvec0,GEpriceindexesB,GEPriceParamNames,heteroagentoptions,1);
@@ -721,7 +822,7 @@ GEpriceindexes=[[1; 1+cumsum(GEpriceindexes(1:end-1))],cumsum(GEpriceindexes)];
 % If you are saving the price history, preallocate for this
 if heteroagentoptions.pricehistory==1
     GEpricepath=zeros(length(GEparamsvec0),heteroagentoptions.maxiter);
-    GEcondnpath=zeros(length(fieldnames(GeneralEqmEqns)),heteroagentoptions.maxiter);  % Note: this cannot yet handle ptype dependence
+    GEcondnpath=zeros(length(heteroagentoptions.multiGEweights),heteroagentoptions.maxiter); % one row per condition (N_i for an eqn that depends on ptype, N_j for one that depends on age)
     itercount=0;
     save pricehistory.mat GEpricepath GEcondnpath itercount
 end
@@ -733,7 +834,17 @@ end
 if heteroagentoptions.maxiter>0 % Can use heteroagentoptions.maxiter=0 to just evaluate the current general eqm eqns
 
     %%  Otherwise, use fminsearch to find the general equilibrium
-    if all(heteroagentoptions.GEptype==0)
+    if heteroagentoptions.useGEbyage==1 % something depends on age (and maybe also on ptype)
+        if heteroagentoptions.fminalgo~=8 && heteroagentoptions.fminalgo~=3
+            GeneralEqmConditionsFnOpt=@(p) HeteroAgentStationaryEqm_Case1_FHorz_PType_GEbyage_subfn(p, PTypeStructure, Parameters, GeneralEqmEqns, GeneralEqmEqnsCell, GeneralEqmEqnParamNames, GEPriceParamNames,AggVarNames,nGEprices,GEpriceindexes,GEprice_ptype,heteroagentoptions);
+        elseif heteroagentoptions.fminalgo==3
+            heteroagentoptions.outputGEform=1; % vector
+            GeneralEqmConditionsFnOpt=@(p) HeteroAgentStationaryEqm_Case1_FHorz_PType_GEbyage_subfn(p, PTypeStructure, Parameters, GeneralEqmEqns, GeneralEqmEqnsCell, GeneralEqmEqnParamNames, GEPriceParamNames,AggVarNames,nGEprices,GEpriceindexes,GEprice_ptype,heteroagentoptions);
+        elseif heteroagentoptions.fminalgo==8
+            heteroagentoptions.outputGEform=3; % vector of lsqnonlin() residuals: GE conditions weighted by sqrt(multiGEweights), with the constraint penalty appended
+            GeneralEqmConditionsFnOpt=@(p) HeteroAgentStationaryEqm_Case1_FHorz_PType_GEbyage_subfn(p, PTypeStructure, Parameters, GeneralEqmEqns, GeneralEqmEqnsCell, GeneralEqmEqnParamNames, GEPriceParamNames,AggVarNames,nGEprices,GEpriceindexes,GEprice_ptype,heteroagentoptions);
+        end
+    elseif all(heteroagentoptions.GEptype==0)
         if heteroagentoptions.fminalgo~=8 && heteroagentoptions.fminalgo~=3
             GeneralEqmConditionsFnOpt=@(p) HeteroAgentStationaryEqm_Case1_FHorz_PType_subfn(p, PTypeStructure, Parameters, GeneralEqmEqnsCell, GeneralEqmEqnParamNames, GEPriceParamNames, GEeqnNames, AggVarNames, nGEprices,heteroagentoptions);
         elseif heteroagentoptions.fminalgo==3
@@ -810,7 +921,11 @@ if heteroagentoptions.maxiter>0 % Can use heteroagentoptions.maxiter=0 to just e
     	% This is a minor edit of cmaes, because I want to use 'GeneralEqmConditionsFnOpt' as a function_handle, but the original cmaes code only allows for 'GeneralEqmConditionsFnOpt' as a string
         [p_eqm_vec,GeneralEqmConditions,counteval,stopflag,out,bestever] = cmaes_vfitoolkit(GeneralEqmConditionsFnOpt,GEparamsvec0,heteroagentoptions.insigma,heteroagentoptions.inopts); % ,varargin);
     elseif heteroagentoptions.fminalgo==5
-        [p_eqm_vec,GeneralEqmConditions]=StationaryGeneralEqm_subcode_fminalgo5_PType(GeneralEqmConditionsFnOpt,GEparamsvec0,Parameters,GeneralEqmEqns,GEPriceParamNames,GEpriceindexesB,heteroagentoptions,N_i,GEpriceindexes);
+        if heteroagentoptions.useGEbyage==0
+            [p_eqm_vec,GeneralEqmConditions]=StationaryGeneralEqm_subcode_fminalgo5_PType(GeneralEqmConditionsFnOpt,GEparamsvec0,Parameters,GeneralEqmEqns,GEPriceParamNames,GEpriceindexesB,heteroagentoptions,N_i,GEpriceindexes);
+        else
+            [p_eqm_vec,GeneralEqmConditions]=StationaryGeneralEqm_subcode_fminalgo5_GEbyage(GeneralEqmConditionsFnOpt,GEparamsvec0,Parameters,GeneralEqmEqns,GEPriceParamNames,GEpriceindexesB,heteroagentoptions,N_i,N_j_common,GEpriceindexes);
+        end
     elseif heteroagentoptions.fminalgo==6
         if ~isfield(heteroagentoptions,'lb') || ~isfield(heteroagentoptions,'ub')
             error('When using constrained optimization (heteroagentoptions.fminalgo=6) you must set the lower and upper bounds of the GE price parameters using heteroagentoptions.lb and heteroagentoptions.ub')
@@ -826,7 +941,11 @@ if heteroagentoptions.maxiter>0 % Can use heteroagentoptions.maxiter=0 to just e
         minoptions = optimoptions('lsqnonlin','FiniteDifferenceStepSize',heteroagentoptions.finitedifferencestepsize,'TolX',heteroagentoptions.toleranceGEprices,'TolFun',heteroagentoptions.toleranceGEcondns,'MaxFunEvals',heteroagentoptions.maxiter,'MaxIter',heteroagentoptions.maxiter);
         [p_eqm_vec,GeneralEqmConditions]=lsqnonlin(GeneralEqmConditionsFnOpt,GEparamsvec0,[],[],[],[],[],[],[],minoptions);
     elseif heteroagentoptions.fminalgo==9 % Anderson Acceleration of the shooting fixed-point map
-        [p_eqm_vec,GeneralEqmConditions]=StationaryGeneralEqm_subcode_fminalgo9_AndersonAcceleration_PType(GeneralEqmConditionsFnOpt,GEparamsvec0,GeneralEqmEqns,GEPriceParamNames,GEpriceindexesB,heteroagentoptions,N_i,GEpriceindexes);
+        if heteroagentoptions.useGEbyage==0
+            [p_eqm_vec,GeneralEqmConditions]=StationaryGeneralEqm_subcode_fminalgo9_AndersonAcceleration_PType(GeneralEqmConditionsFnOpt,GEparamsvec0,GeneralEqmEqns,GEPriceParamNames,GEpriceindexesB,heteroagentoptions,N_i,GEpriceindexes);
+        else
+            [p_eqm_vec,GeneralEqmConditions]=StationaryGeneralEqm_subcode_fminalgo9_AndersonAcceleration_GEbyage(GeneralEqmConditionsFnOpt,GEparamsvec0,GeneralEqmEqns,GEPriceParamNames,GEpriceindexesB,heteroagentoptions,N_i,N_j_common,GEpriceindexes);
+        end
     end
 
 
@@ -836,14 +955,27 @@ if heteroagentoptions.maxiter>0 % Can use heteroagentoptions.maxiter=0 to just e
 
     for pp=1:nGEprices
         if GEprice_ptype(pp)==0
-            p_eqm.(GEPriceParamNames{pp})=p_eqm_vec(GEpriceindexes(pp,1):GEpriceindexes(pp,2));
+            if GEprice_byage(pp)==1
+                p_eqm.(GEPriceParamNames{pp})=reshape(p_eqm_vec(GEpriceindexes(pp,1):GEpriceindexes(pp,2)),[],1); % N_j-by-1
+            else
+                p_eqm.(GEPriceParamNames{pp})=p_eqm_vec(GEpriceindexes(pp,1):GEpriceindexes(pp,2));
+            end
         else
             if heteroagentoptions.GEptype_vectoroutput==1
-                p_eqm.(GEPriceParamNames{pp})=p_eqm_vec(GEpriceindexes(pp,1):GEpriceindexes(pp,2));
+                if GEprice_byage(pp)==1
+                    p_eqm.(GEPriceParamNames{pp})=reshape(p_eqm_vec(GEpriceindexes(pp,1):GEpriceindexes(pp,2)),[],1); % N_j*N_i-by-1 (N_i blocks of N_j)
+                else
+                    p_eqm.(GEPriceParamNames{pp})=p_eqm_vec(GEpriceindexes(pp,1):GEpriceindexes(pp,2));
+                end
             elseif heteroagentoptions.GEptype_vectoroutput==0
                 temp=p_eqm_vec(GEpriceindexes(pp,1):GEpriceindexes(pp,2));
+                width_ii=length(temp)/N_i; % 1, or N_j for a price that also depends on age
                 for ii=1:N_i
-                    p_eqm.(GEPriceParamNames{pp}).(PTypeStructure.Names_i{ii})=temp(ii);
+                    if GEprice_byage(pp)==1
+                        p_eqm.(GEPriceParamNames{pp}).(PTypeStructure.Names_i{ii})=reshape(temp((ii-1)*width_ii+1:ii*width_ii),[],1); % N_j-by-1
+                    else
+                        p_eqm.(GEPriceParamNames{pp}).(PTypeStructure.Names_i{ii})=temp((ii-1)*width_ii+1:ii*width_ii);
+                    end
                 end
             end
         end
@@ -863,8 +995,9 @@ elseif heteroagentoptions.maxiter==0 % Can use heteroagentoptions.maxiter=0 to j
     for pp=1:length(GEPriceParamNames)
         if isstruct(Parameters.(GEPriceParamNames{pp}))
             for ii=1:PTypeStructure.N_i
-                pp_c=pp_c+1;
-                p_eqm_vec(pp_c)=Parameters.(GEPriceParamNames{pp}).(PTypeStructure.Names_i{ii});
+                temp=reshape(gather(Parameters.(GEPriceParamNames{pp}).(PTypeStructure.Names_i{ii})),[],1); % N_j elements for a price that also depends on age
+                p_eqm_vec(pp_c+1:pp_c+length(temp))=temp;
+                pp_c=pp_c+length(temp);
             end
         else
             temp=reshape(Parameters.(GEPriceParamNames{pp}),[],1);
@@ -897,7 +1030,9 @@ if heteroagentoptions.outputGEstruct==1 || heteroagentoptions.outputGEstruct==2
     if isfield(heteroagentoptions,'constrainAtoB')
         heteroagentoptions.constrainAtoB=zeros(length(p_eqm_vec),1);
     end
-    if all(heteroagentoptions.GEptype==0)
+    if heteroagentoptions.useGEbyage==1
+        GeneralEqmConditionsFnOpt=@(p) HeteroAgentStationaryEqm_Case1_FHorz_PType_GEbyage_subfn(p, PTypeStructure, Parameters, GeneralEqmEqns, GeneralEqmEqnsCell, GeneralEqmEqnParamNames, GEPriceParamNames,AggVarNames,nGEprices,GEpriceindexes,GEprice_ptype,heteroagentoptions);
+    elseif all(heteroagentoptions.GEptype==0)
         GeneralEqmConditionsFnOpt=@(p) HeteroAgentStationaryEqm_Case1_FHorz_PType_subfn(p, PTypeStructure, Parameters, GeneralEqmEqnsCell, GeneralEqmEqnParamNames, GEPriceParamNames, GEeqnNames, AggVarNames, nGEprices,heteroagentoptions);
     else
         GeneralEqmConditionsFnOpt=@(p) HeteroAgentStationaryEqm_Case1_FHorz_PType_GEptype_subfn(p, PTypeStructure, Parameters, GeneralEqmEqns, GeneralEqmEqnsCell, GeneralEqmEqnParamNames, GEPriceParamNames,AggVarNames,nGEprices,GEpriceindexes,GEprice_ptype,heteroagentoptions);
@@ -934,14 +1069,18 @@ if heteroagentoptions.pricehistory==1
             elseif heteroagentoptions.GEptype_vectoroutput==0
                 temp=GEpricepath(GEpriceindexes(pp,1):GEpriceindexes(pp,2),:);
                 for ii=1:N_i
-                    PriceHistory.(GEPriceParamNames{pp}).(Names_i{ii})=temp(ii,:);
+                    PriceHistory.(GEPriceParamNames{pp}).(Names_i{ii})=temp((ii-1)*size(temp,1)/N_i+1:ii*size(temp,1)/N_i,:); % N_j rows for a price that also depends on age
                 end
             end
         end
     end
+    % One row per condition: N_i rows for an eqn that depends on ptype, N_j for one that depends on age (N_j for each ptype if both)
     GENames=fieldnames(GeneralEqmEqns);
+    gg_c=0;
     for gg=1:length(GENames)
-        PriceHistory.(GENames{gg})=GEcondnpath(gg,:);
+        width_gg=(1+(N_i-1)*heteroagentoptions.GEptype(gg))*(1+(N_j_common-1)*heteroagentoptions.GE_by_age(gg));
+        PriceHistory.(GENames{gg})=GEcondnpath(gg_c+1:gg_c+width_gg,:);
+        gg_c=gg_c+width_gg;
     end
 end
 

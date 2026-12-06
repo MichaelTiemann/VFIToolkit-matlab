@@ -1,4 +1,4 @@
-function [p_eqm_vec,GEcondns,output] = StationaryGeneralEqm_subcode_fminalgo9_AndersonAcceleration_GEbyage(GeneralEqmConditionsFnOpt,p0,GeneralEqmEqns,GEPriceParamNames,GEpriceindexesB,heteroagentoptions,N_j,GEpriceindexes)
+function [p_eqm_vec,GEcondns,output] = StationaryGeneralEqm_subcode_fminalgo9_AndersonAcceleration_GEbyage(GeneralEqmConditionsFnOpt,p0,GeneralEqmEqns,GEPriceParamNames,GEpriceindexesB,heteroagentoptions,N_i,N_j,GEpriceindexes)
 % Solves for stationary general eqm prices (general eqm eqns that depend on age, heteroagentoptions.GE_by_age) using Anderson Acceleration of
 % the fixed-point map that underlies the shooting algorithm (fminalgo=5):
 %     p  <--  G(p),  the shooting update built from heteroagentoptions.fminalgo9.howtoupdate
@@ -19,9 +19,9 @@ function [p_eqm_vec,GEcondns,output] = StationaryGeneralEqm_subcode_fminalgo9_An
 % Inputs:
 %   GeneralEqmConditionsFnOpt: handle, p (column vector) -> GE conditions (vector)
 %   p0: initial GE parameter vector
-%   GeneralEqmEqns, GEPriceParamNames, GEpriceindexesB, N_j, GEpriceindexes: as
+%   GeneralEqmEqns, GEPriceParamNames, GEpriceindexesB, N_i, N_j, GEpriceindexes: as
 %      passed to the fminalgo=5 GEbyage subcode; used to parse .fminalgo9.howtoupdate
-%      (by-age form) and to transform prices between the unconstrained and
+%      (by-age and by-ptype form; N_i=1 without permanent types) and to transform prices between the unconstrained and
 %      original (constrained) spaces.
 %   heteroagentoptions: relevant fields (defaults in brackets)
 %      .fminalgo9.howtoupdate  REQUIRED. {GEeqnName,PriceName,add,factor} cell,
@@ -87,7 +87,7 @@ andersonoptions.verbose=heteroagentoptions.verbose;
 if ~isfield(heteroagentoptions,'fminalgo9') || ~isfield(heteroagentoptions.fminalgo9,'howtoupdate')
     error('fminalgo=9 (Anderson acceleration) requires heteroagentoptions.fminalgo9.howtoupdate (same format as fminalgo5.howtoupdate)')
 end
-heteroagentoptions=setupGEnewprice3_shooting(heteroagentoptions,GeneralEqmEqns,GEPriceParamNames,N_j,GEpriceindexes');
+heteroagentoptions=setupGEnewprice3_shooting(heteroagentoptions,GeneralEqmEqns,GEPriceParamNames,N_i,GEpriceindexes',N_j);
 permute=heteroagentoptions.fminalgo9.permute(:);   % reorder GEcondns into GEPriceParamNames order
 add=heteroagentoptions.fminalgo9.add(:);           % 1 -> add factor*condn, 0 -> subtract
 factor=heteroagentoptions.fminalgo9.factor(:);     % step size per price
