@@ -65,6 +65,13 @@ function [PricePathTree, UncertainTPathSummary]=UncertainTransitionPath_FHorz(Pr
 %   must be a scalar (a discount factor read at the node can depend on age, e.g. survival probabilities). At a
 %   branching node the next period value fn is sum_c nodecondprob(c)*m_c*V_c. In the final stationary eqms S is
 %   frozen, so the next node's value is the node's own, and they are solved with the _tplus1 removed.
+%   'name_Etplus1' is known at the node: the expectation of name over the children (a scalar), which multiplies the
+%   expectation of the next period value fn. In the final stationary eqms it is name.
+%
+% _tminus1 IN THE ReturnFn OR DISCOUNT FACTOR, of a price or ParamPath parameter: the value at the parent node, and
+%   transpathoptions.initialvalues at the period 1 node. The final stationary eqms are solved with
+%   transpathoptions.ReturnFn_finaleqm, the same return fn written without the _tminus1 (required when the ReturnFn uses
+%   _tminus1, as the inputs of a function cannot be renamed); a discount factor name_tminus1 is name there.
 %
 % INTERMEDIATE EQNS (transpathoptions.intermediateEqns), as in TransitionPath_Case1_FHorz: at each node, in order, after
 %   the aggregates and before the general eqm conditions, and usable by later intermediate eqns and by the conditions.
@@ -336,7 +343,18 @@ end
 DiscountFactorParamNames_finaleqm=DiscountFactorParamNames; % S is frozen in a final eqm: the next node's value is the node's own
 for DFparam_c=1:length(DiscountFactorParamNames)
     DFname=DiscountFactorParamNames{DFparam_c};
-    if endsWith(DFname,'_tplus1')
+    if length(DFname)>8 && (strcmp(DFname(end-7:end),'_Etplus1') || strcmp(DFname(end-7:end),'_tminus1'))
+        % name_Etplus1 (the expectation over the children of name) and name_tminus1 (name at the parent node): in a final
+        % eqm both are name itself
+        DFname=DFname(1:end-8);
+        DiscountFactorParamNames_finaleqm{DFparam_c}=DFname;
+        if any(strcmp(DFname,DiscountFactorParamNames))
+            error('UncertainTransitionPath_FHorz: DiscountFactorParamNames contains both %s and %s; %s would be applied twice',DFname,DiscountFactorParamNames{DFparam_c},DFname)
+        end
+        if ~any(strcmp(DFname,PricePathNames)) && ~any(strcmp(DFname,ParamPathNames))
+            error('UncertainTransitionPath_FHorz: DiscountFactorParamNames contains %s, but %s is not a price in PricePathShaper or a parameter in ParamPath',DiscountFactorParamNames{DFparam_c},DFname)
+        end
+    elseif endsWith(DFname,'_tplus1')
         DFname=DFname(1:end-7);
         DiscountFactorParamNames_finaleqm{DFparam_c}=DFname;
         if any(strcmp(DFname,DiscountFactorParamNames))
@@ -349,6 +367,34 @@ for DFparam_c=1:length(DiscountFactorParamNames)
             error('UncertainTransitionPath_FHorz: DiscountFactorParamNames contains %s_tplus1, but %s is not a scalar; a discount factor read at the child must be a scalar',DFname,DFname)
         end
     end
+end
+
+%% _tminus1 in the ReturnFn and discount factor (the value at the parent node, see ValueFnOnUncertainTransPath_FHorz)
+% Checked here, before the final eqms are solved, by the same parser the deterministic path uses: a _tplus1 in the
+% ReturnFn is refused, and a _tminus1 needs transpathoptions.initialvalues. Handed only the initialvalues, as only the
+% value fn is being checked (the FnsToEvaluate and GeneralEqmEqns were checked above).
+transpathoptions_lags=struct();
+if isfield(transpathoptions,'initialvalues')
+    transpathoptions_lags.initialvalues=transpathoptions.initialvalues;
+end
+ReturnFnInputNames=getAnonymousFnInputNames(ReturnFn);
+DFnames_check=DiscountFactorParamNames(~endsWith(DiscountFactorParamNames,'_Etplus1') & ~endsWith(DiscountFactorParamNames,'_tplus1')); % _tplus1 and _Etplus1 are the tree's own (above)
+inputsFindtplus1tminus1(struct(),struct(),PricePathNames,ParamPathNames,{},transpathoptions_lags,ReturnFnInputNames,DFnames_check);
+% In a final stationary eqm a price at t-1 is the price itself, but the inputs of the ReturnFn cannot be renamed, so a
+% ReturnFn that uses _tminus1 needs transpathoptions.ReturnFn_finaleqm, the same return fn written without the _tminus1
+% (as GeneralEqmEqns is to GeneralEqmEqns_Transition)
+ReturnFnUsesLags=0;
+for nn=1:length(ReturnFnInputNames)
+    if length(ReturnFnInputNames{nn})>8 && strcmp(ReturnFnInputNames{nn}(end-7:end),'_tminus1') && any(strcmp(ReturnFnInputNames{nn}(1:end-8),[PricePathNames(:);ParamPathNames(:)]))
+        ReturnFnUsesLags=1;
+    end
+end
+if isfield(transpathoptions,'ReturnFn_finaleqm')
+    ReturnFn_finaleqm=transpathoptions.ReturnFn_finaleqm;
+elseif ReturnFnUsesLags==1
+    error('UncertainTransitionPath_FHorz: the ReturnFn uses _tminus1, so you must also give transpathoptions.ReturnFn_finaleqm, the return fn written without the _tminus1 (it is used for the final stationary eqms, where a price at t-1 is the price itself)')
+else
+    ReturnFn_finaleqm=ReturnFn;
 end
 
 %% The final stationary eqm of each S that a history can be in at period T
@@ -391,12 +437,12 @@ for SS=finalS
     if transpathoptions.verbose>=1
         fprintf('UncertainTransitionPath_FHorz: solving the final stationary eqm of S=%i \n',SS)
     end
-    [p_eqm_S,~,GEcondns_S]=HeteroAgentStationaryEqm_Case1_FHorz(jequaloneDist_S,AgeWeightsParamNames,n_d, n_a, n_z, N_j, 0, pi_z, d_grid, a_grid, z_grid, ReturnFn, FnsToEvaluate, GeneralEqmEqns, Parameters_S, DiscountFactorParamNames_finaleqm, [], [], [], PricePathNames, heteroagentoptions, simoptions_finaleqm, vfoptions_finaleqm);
+    [p_eqm_S,~,GEcondns_S]=HeteroAgentStationaryEqm_Case1_FHorz(jequaloneDist_S,AgeWeightsParamNames,n_d, n_a, n_z, N_j, 0, pi_z, d_grid, a_grid, z_grid, ReturnFn_finaleqm, FnsToEvaluate, GeneralEqmEqns, Parameters_S, DiscountFactorParamNames_finaleqm, [], [], [], PricePathNames, heteroagentoptions, simoptions_finaleqm, vfoptions_finaleqm);
     for pp=1:nPrices
         Parameters_S.(PricePathNames{pp})=p_eqm_S.(PricePathNames{pp});
         p_final(SS,pp)=p_eqm_S.(PricePathNames{pp});
     end
-    [V_final.(Sstr),Policy_final.(Sstr)]=ValueFnIter_Case1_FHorz(n_d,n_a,n_z,N_j,d_grid,a_grid,z_grid,pi_z,ReturnFn,Parameters_S,DiscountFactorParamNames_finaleqm,[],vfoptions);
+    [V_final.(Sstr),Policy_final.(Sstr)]=ValueFnIter_Case1_FHorz(n_d,n_a,n_z,N_j,d_grid,a_grid,z_grid,pi_z,ReturnFn_finaleqm,Parameters_S,DiscountFactorParamNames_finaleqm,[],vfoptions);
     UncertainTPathSummary.finaleqm.(Sstr).p_eqm=p_eqm_S;
     UncertainTPathSummary.finaleqm.(Sstr).GeneralEqmCondnValues=GEcondns_S;
     UncertainTPathSummary.finaleqm.(Sstr).V_final=V_final.(Sstr);
