@@ -89,15 +89,20 @@ function [LogL,LogLi,LogLij,PopDist]=LogLikelihood_FHorz(Data,MeasurementError,j
 %            as StationaryDist. This is the distribution an individual has at the first age they are observed.
 %
 % Currently implemented for standard endogenous states (one to four), with or without d, z and e, and the grid interpolation
-% layer; and for an experience asset with an iid shock (simoptions.experienceassetu, below). Not yet for semi-exogenous states,
-% the other experience assets (experienceasset, experienceassetz, experienceassete, experienceassetze, experienceassetsemiz),
-% risky assets, residual assets, or inheritance assets.
+% layer; and for experience assets (simoptions.experienceasset, experienceassetu, experienceassetz, experienceassete,
+% experienceassetze, below). Not yet for semi-exogenous states, experienceassetsemiz, risky assets, residual assets, or
+% inheritance assets.
 %
-% Experience asset with an iid shock (simoptions.experienceassetu=1 or 2, the last 1 or 2 endogenous states are the experience
-% assets a2): a2'=aprimeFn(d2,a2,u,params), with d2 the last simoptions.l_dexperienceassetu (default 1) decision variables and u
-% iid between periods (simoptions.n_u, u_grid, pi_u; the Policy does not depend on u). As in the agent distribution, a2' is put on
-% the two neighbouring a2 grid points with linear-interpolation weights, for each u with probability pi_u. Parameters of aprimeFn
-% can be estimated like any other parameter. u_grid and pi_u themselves are fixed inputs (nothing re-discretizes u when a
+% Experience assets (simoptions.experienceasset*=1 or 2, the last 1 or 2 endogenous states are the experience assets a2; only one
+% kind at a time): a2'=aprimeFn(d2,a2,...,params), with d2 the last simoptions.l_dexperienceasset* (default 1) decision variables:
+%   experienceasset:   aprimeFn(d2,a2)
+%   experienceassetu:  aprimeFn(d2,a2,u), with u iid between periods (simoptions.n_u, u_grid, pi_u; the Policy does not depend on u)
+%   experienceassetz:  aprimeFn(d2,a2,z), with the current z
+%   experienceassete:  aprimeFn(d2,a2,e), with the current e
+%   experienceassetze: aprimeFn(d2,a2,z,e)
+% (with two experience assets aprimeFn also takes the 'whicha' selector after these). As in the agent distribution, a2' is put on
+% the two neighbouring a2 grid points (in each a2 dimension) with linear-interpolation weights, for experienceassetu for each u
+% with probability pi_u. Parameters of aprimeFn can be estimated like any other parameter. u_grid and pi_u themselves are fixed inputs (nothing re-discretizes u when a
 % parameter changes); to estimate the dispersion of u, give a standardized u (e.g., the nodes and weights of a quadrature for
 % N(0,1)) and put the dispersion in aprimeFn, e.g., aprimeFn=@(h,H,u,sigma_u) (H+h)*exp(sigma_u*u-sigma_u^2/2); with u
 % N(0,1), exp(sigma_u*u-sigma_u^2/2) is a mean-one lognormal shock.
@@ -130,17 +135,41 @@ if isfield(simoptions,'jequaloneDistAge')
         error('LogLikelihood_FHorz: simoptions.jequaloneDistAge other than 1 is not yet implemented')
     end
 end
+if ~isfield(simoptions,'experienceasset')
+    simoptions.experienceasset=0; % an experience asset (the last simoptions.experienceasset endogenous states, with simoptions.aprimeFn)
+end
+if ~isfield(simoptions,'l_dexperienceasset')
+    simoptions.l_dexperienceasset=1; % the number of decision variables (the last ones) that the experienceasset depends on
+end
 if ~isfield(simoptions,'experienceassetu')
     simoptions.experienceassetu=0; % an experience asset with an iid shock u (the last simoptions.experienceassetu endogenous states, with simoptions.aprimeFn, n_u, u_grid, pi_u)
 end
 if ~isfield(simoptions,'l_dexperienceassetu')
     simoptions.l_dexperienceassetu=1; % the number of decision variables (the last ones) that the experienceassetu depends on
 end
+if ~isfield(simoptions,'experienceassetz')
+    simoptions.experienceassetz=0; % an experience asset that depends on the current z (the last simoptions.experienceassetz endogenous states, with simoptions.aprimeFn)
+end
+if ~isfield(simoptions,'l_dexperienceassetz')
+    simoptions.l_dexperienceassetz=1; % the number of decision variables (the last ones) that the experienceassetz depends on
+end
+if ~isfield(simoptions,'experienceassete')
+    simoptions.experienceassete=0; % an experience asset that depends on the current e (the last simoptions.experienceassete endogenous states, with simoptions.aprimeFn)
+end
+if ~isfield(simoptions,'l_dexperienceassete')
+    simoptions.l_dexperienceassete=1; % the number of decision variables (the last ones) that the experienceassete depends on
+end
+if ~isfield(simoptions,'experienceassetze')
+    simoptions.experienceassetze=0; % an experience asset that depends on the current z and e (the last simoptions.experienceassetze endogenous states, with simoptions.aprimeFn)
+end
+if ~isfield(simoptions,'l_dexperienceassetze')
+    simoptions.l_dexperienceassetze=1; % the number of decision variables (the last ones) that the experienceassetze depends on
+end
 % Things not yet implemented
 if prod(simoptions.n_semiz)>0
     error('LogLikelihood_FHorz: semi-exogenous states are not yet implemented')
 end
-temp={'experienceasset','experienceassete','experienceassetz','experienceassetze','experienceassetsemiz','riskyasset','residualasset','inheritanceasset'};
+temp={'experienceassetsemiz','riskyasset','residualasset','inheritanceasset'};
 for tt=1:length(temp)
     if isfield(simoptions,temp{tt})
         if simoptions.(temp{tt})>=1
@@ -148,26 +177,43 @@ for tt=1:length(temp)
         end
     end
 end
-% experienceassetu
+% The experience assets
+if (simoptions.experienceasset>=1)+(simoptions.experienceassetu>=1)+(simoptions.experienceassetz>=1)+(simoptions.experienceassete>=1)+(simoptions.experienceassetze>=1)>1
+    error('LogLikelihood_FHorz: only one of the experience assets (simoptions.experienceasset, experienceassetu, experienceassetz, experienceassete, experienceassetze) can be used')
+end
+temp={'experienceasset','experienceassetu','experienceassetz','experienceassete','experienceassetze'};
+for tt=1:length(temp)
+    if simoptions.(temp{tt})>=1
+        if simoptions.(temp{tt})>2
+            error('LogLikelihood_FHorz: simoptions.%s can be 1 or 2 (the number of experience assets)',temp{tt})
+        end
+        if simoptions.(temp{tt})>length(n_a)
+            error('LogLikelihood_FHorz: simoptions.%s is more than the number of endogenous states, length(n_a)',temp{tt})
+        end
+        if length(n_a)-simoptions.(temp{tt})>4
+            error('LogLikelihood_FHorz: %s with more than four standard endogenous states is not yet implemented',temp{tt})
+        end
+        if ~isfield(simoptions,'aprimeFn')
+            error('LogLikelihood_FHorz: to use %s you must define simoptions.aprimeFn',temp{tt})
+        end
+        if simoptions.gridinterplayer==1 && length(n_a)==simoptions.(temp{tt})
+            error('LogLikelihood_FHorz: cannot use the grid interpolation layer (simoptions.gridinterplayer=1) with %s when there is no standard endogenous state (as for the value function iteration)',temp{tt})
+        end
+    end
+end
 if simoptions.experienceassetu>=1
-    if simoptions.experienceassetu>2
-        error('LogLikelihood_FHorz: simoptions.experienceassetu can be 1 or 2 (the number of experience assets)')
-    end
-    if simoptions.experienceassetu>length(n_a)
-        error('LogLikelihood_FHorz: simoptions.experienceassetu is more than the number of endogenous states, length(n_a)')
-    end
-    if length(n_a)-simoptions.experienceassetu>4
-        error('LogLikelihood_FHorz: experienceassetu with more than four standard endogenous states is not yet implemented')
-    end
-    temp={'aprimeFn','n_u','u_grid','pi_u'};
+    temp={'n_u','u_grid','pi_u'};
     for tt=1:length(temp)
         if ~isfield(simoptions,temp{tt})
             error('LogLikelihood_FHorz: to use experienceassetu you must define simoptions.%s',temp{tt})
         end
     end
-    if simoptions.gridinterplayer==1 && length(n_a)==simoptions.experienceassetu
-        error('LogLikelihood_FHorz: cannot use the grid interpolation layer (simoptions.gridinterplayer=1) with experienceassetu when there is no standard endogenous state (as for the value function iteration)')
-    end
+end
+if (simoptions.experienceassetz>=1 || simoptions.experienceassetze>=1) && prod(n_z)==0
+    error('LogLikelihood_FHorz: experienceassetz and experienceassetze need a Markov shock z (n_z is zero)')
+end
+if (simoptions.experienceassete>=1 || simoptions.experienceassetze>=1) && prod(simoptions.n_e)==0
+    error('LogLikelihood_FHorz: experienceassete and experienceassetze need an iid shock e (simoptions.n_e is zero)')
 end
 if ~exist('estimoptions','var')
     estimoptions=struct();
@@ -543,9 +589,16 @@ if isa(jequaloneDist,'function_handle')
 elseif simoptions.alreadygridvals==1
     % Called from inside an estimation command, which has already set up the shocks: pi_z is pi_z_J, and simoptions.pi_e_J is set
     pi_z_J=pi_z;
+    z_gridvals_J=z_grid; % (only used by experienceassetz and experienceassetze)
     if N_e>0 && ~isfield(simoptions,'pi_e_J')
         error('LogLikelihood_FHorz: simoptions.alreadygridvals=1 needs simoptions.pi_e_J')
     end
+    if (simoptions.experienceassete>=1 || simoptions.experienceassetze>=1) && ~isfield(simoptions,'e_gridvals_J')
+        error('LogLikelihood_FHorz: simoptions.alreadygridvals=1 with experienceassete or experienceassetze needs simoptions.e_gridvals_J')
+    end
+elseif simoptions.experienceassetz>=1 || simoptions.experienceassete>=1 || simoptions.experienceassetze>=1
+    % these experience assets take the value of z and/or e, so the grids are needed as well as the transition probabilities
+    [z_gridvals_J, pi_z_J, simoptions]=ExogShockSetup_FHorz(n_z,z_grid,pi_z,N_j,Parameters,simoptions,3,0);
 else
     [~, pi_z_J, simoptions]=ExogShockSetup_FHorz(n_z,[],pi_z,N_j,Parameters,simoptions,2,0);
 end
@@ -569,7 +622,8 @@ jequaloneDist=reshape(jequaloneDist*statdist_u',[N_sD,1]); % with AR(1) measurem
 
 %% Transitions: next period aprime (with the grid interpolation layer lottery), as in StationaryDist_FHorz_Case1
 Policy=reshape(Policy,[size(Policy,1),N_a,N_zint*N_eint,N_j]);
-if simoptions.experienceassetu==0
+expassetbranch=(simoptions.experienceasset>=1 || simoptions.experienceassetu>=1 || simoptions.experienceassetz>=1 || simoptions.experienceassete>=1 || simoptions.experienceassetze>=1);
+if expassetbranch==0
     if l_a==1 % one endo state
         Policy_aprime=Policy(l_d+1,:,:,:);
     elseif l_a==2 % two endo states
@@ -603,14 +657,47 @@ if simoptions.experienceassetu==0
         PolicyProbs(:,:,2,:)=PolicyProbs(:,:,2,:).*aprimeProbs_upper; % upper a1
     end
 else
-    % Experience asset with an iid shock (as StationaryDist_FHorz_ExpAssetu): the last simoptions.experienceassetu endogenous states
-    % are a2, with a2'=aprimeFn(d2,a2,u). The Policy does not depend on u (u is iid between periods), so a state has an a2' for
-    % each u, with probability pi_u, and each a2' is in general between two grid points of each a2 dimension. So a state goes to
-    % the 2^l_a2 corners of the a2 grid around each of its a2' (with the a1' of the Policy), with the linear-interpolation weights
-    % times pi_u: N_probs=N_u*2^l_a2 (corner cc, u uu is column (cc-1)*N_u+uu); with gridinterplayer=1 each is also split between
-    % the lower and upper a1' grid point (N_probs doubles).
+    % Experience assets (as StationaryDist_FHorz_ExpAsset, _ExpAssetu, _ExpAssetz, _ExpAssete, _ExpAssetze): the last
+    % simoptions.experienceasset* endogenous states are a2, with a2'=aprimeFn(d2,a2,...), in general between two grid points of
+    % each a2 dimension. So a state goes to the 2^l_a2 corners of the a2 grid around its a2' (with the a1' of the Policy), with the
+    % linear-interpolation weights. For experienceassetu the Policy does not depend on u (u is iid between periods), so a state
+    % has an a2' for each u, with probability pi_u: N_probs=N_u*2^l_a2 (corner cc, u uu is column (cc-1)*N_u+uu); for the others
+    % N_u=1 (z and e are those of the state). With gridinterplayer=1 each column is also split between the lower and upper a1'
+    % grid point (N_probs doubles).
     % (The names n_uexp, N_uexp, u_gridexp, pi_uexp keep this shock apart from N_u and pi_u, the AR(1) measurement error components.)
-    l_a2=simoptions.experienceassetu;
+    if simoptions.experienceasset>=1
+        l_a2=simoptions.experienceasset;
+        l_dexp=simoptions.l_dexperienceasset;
+        l_fnshock=0; % no shock inputs of aprimeFn after (d2,a2)
+        N_uexp=1;
+        pi_uexp=1;
+    elseif simoptions.experienceassetu>=1
+        l_a2=simoptions.experienceassetu;
+        l_dexp=simoptions.l_dexperienceassetu;
+        n_uexp=simoptions.n_u;
+        l_fnshock=length(n_uexp); % the u inputs of aprimeFn, after (d2,a2)
+        N_uexp=prod(n_uexp);
+        u_gridexp=gpuArray(simoptions.u_grid(:));
+        pi_uexp=reshape(gpuArray(simoptions.pi_u(:)),[1,1,N_uexp]);
+    elseif simoptions.experienceassetz>=1
+        l_a2=simoptions.experienceassetz;
+        l_dexp=simoptions.l_dexperienceassetz;
+        l_fnshock=length(n_z); % the z inputs of aprimeFn, after (d2,a2)
+        N_uexp=1;
+        pi_uexp=1;
+    elseif simoptions.experienceassete>=1
+        l_a2=simoptions.experienceassete;
+        l_dexp=simoptions.l_dexperienceassete;
+        l_fnshock=length(simoptions.n_e); % the e inputs of aprimeFn, after (d2,a2)
+        N_uexp=1;
+        pi_uexp=1;
+    else % experienceassetze
+        l_a2=simoptions.experienceassetze;
+        l_dexp=simoptions.l_dexperienceassetze;
+        l_fnshock=length(n_z)+length(simoptions.n_e); % the z and e inputs of aprimeFn, after (d2,a2)
+        N_uexp=1;
+        pi_uexp=1;
+    end
     if l_a==l_a2
         n_a1=0; % no standard endogenous state
         l_a1=0;
@@ -622,14 +709,10 @@ else
     end
     n_a2=n_a(end-l_a2+1:end);
     a2_grid=gpuArray(a_grid(sum(n_a1)+1:end)); % on the gpu, so that the arrayfun of aprimeFn runs on the gpu
-    n_uexp=simoptions.n_u;
-    N_uexp=prod(n_uexp);
-    u_gridexp=gpuArray(simoptions.u_grid(:));
-    pi_uexp=reshape(gpuArray(simoptions.pi_u(:)),[1,1,N_uexp]);
-    whichisdforexpasset=l_d-simoptions.l_dexperienceassetu+1:l_d; % the last l_dexperienceassetu decision variables
+    whichisdforexpasset=l_d-l_dexp+1:l_d; % the last l_dexp decision variables
     temp=getAnonymousFnInputNames(simoptions.aprimeFn);
-    if length(temp)>(simoptions.l_dexperienceassetu+l_a2+length(n_uexp)+(l_a2>=2)) % the (l_a2>=2) term is the 'whicha' selector slot, which aprimeFn only takes when there are two experience assets
-        aprimeFnParamNames={temp{simoptions.l_dexperienceassetu+l_a2+length(n_uexp)+(l_a2>=2)+1:end}}; % the first inputs are (d2,a2,u), plus the 'whicha' selector when l_a2>=2
+    if length(temp)>(l_dexp+l_a2+l_fnshock+(l_a2>=2)) % the (l_a2>=2) term is the 'whicha' selector slot, which aprimeFn only takes when there are two experience assets
+        aprimeFnParamNames={temp{l_dexp+l_a2+l_fnshock+(l_a2>=2)+1:end}}; % the first inputs are (d2,a2), then u, z and/or e, plus the 'whicha' selector when l_a2>=2
     else
         aprimeFnParamNames={};
     end
@@ -638,8 +721,18 @@ else
     PolicyProbs=zeros(N_a,N_zint*N_eint,N_probs,N_j,'gpuArray');
     for jj=1:(N_j-1)
         aprimeFnParamsVec=CreateVectorFromParams(Parameters,aprimeFnParamNames,jj);
-        [aprimeIndexes,aprimeProbs]=CreateaprimePolicyExperienceAssetu(Policy(:,:,:,jj),simoptions.aprimeFn,whichisdforexpasset,n_d,n_a1,n_a2,N_zint*N_eint,n_uexp,gpuArray(d_grid),a2_grid,u_gridexp,aprimeFnParamsVec);
-        % l_a2==1: [N_a,N_ze,N_u], the lower a2' grid point and its probability; l_a2==2: [N_a,2,N_ze,N_u], the same for each a2 dimension
+        if simoptions.experienceasset>=1
+            [aprimeIndexes,aprimeProbs]=CreateaprimePolicyExperienceAsset(Policy(:,:,:,jj),simoptions.aprimeFn,whichisdforexpasset,n_d,n_a1,n_a2,N_zint*N_eint,gpuArray(d_grid),a2_grid,aprimeFnParamsVec);
+        elseif simoptions.experienceassetu>=1
+            [aprimeIndexes,aprimeProbs]=CreateaprimePolicyExperienceAssetu(Policy(:,:,:,jj),simoptions.aprimeFn,whichisdforexpasset,n_d,n_a1,n_a2,N_zint*N_eint,n_uexp,gpuArray(d_grid),a2_grid,u_gridexp,aprimeFnParamsVec);
+        elseif simoptions.experienceassetz>=1
+            [aprimeIndexes,aprimeProbs]=CreateaprimePolicyExperienceAssetz(Policy(:,:,:,jj),simoptions.aprimeFn,whichisdforexpasset,n_d,n_a1,n_a2,n_z,0,N_z,N_e,gpuArray(d_grid),a2_grid,gpuArray(z_gridvals_J(:,:,jj)),aprimeFnParamsVec);
+        elseif simoptions.experienceassete>=1
+            [aprimeIndexes,aprimeProbs]=CreateaprimePolicyExperienceAssete(Policy(:,:,:,jj),simoptions.aprimeFn,whichisdforexpasset,n_d,n_a1,n_a2,simoptions.n_e,0,N_z,N_e,gpuArray(d_grid),a2_grid,gpuArray(simoptions.e_gridvals_J(:,:,jj)),aprimeFnParamsVec);
+        else % experienceassetze
+            [aprimeIndexes,aprimeProbs]=CreateaprimePolicyExperienceAssetze(Policy(:,:,:,jj),simoptions.aprimeFn,whichisdforexpasset,n_d,n_a1,n_a2,n_z,simoptions.n_e,0,N_z,N_e,gpuArray(d_grid),a2_grid,gpuArray(z_gridvals_J(:,:,jj)),gpuArray(simoptions.e_gridvals_J(:,:,jj)),aprimeFnParamsVec);
+        end
+        % l_a2==1: [N_a,N_ze(,N_u)], the lower a2' grid point and its probability; l_a2==2: [N_a,2,N_ze(,N_u)], the same for each a2 dimension
         % The a1' index of each state, zero-based (the a2' corner adds the rest)
         a1primeoffset=zeros(N_a,N_zint*N_eint,'gpuArray');
         for ii=1:l_a1
