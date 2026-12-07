@@ -122,6 +122,35 @@ else
     end
 end
 
+%% Experience assets: for each type, the value function and the likelihood must see the same one
+temp={'experienceasset','experienceassetu','experienceassetz','experienceassete','experienceassetze'};
+for ii=1:N_i
+    vfoptions_ii=PType_Options(vfoptions,Names_i{ii});
+    simoptions_ii=PType_Options(simoptions,Names_i{ii});
+    for tt=1:length(temp)
+        if ~isfield(vfoptions_ii,temp{tt})
+            vfoptions_ii.(temp{tt})=0;
+        end
+        if ~isfield(simoptions_ii,temp{tt})
+            simoptions_ii.(temp{tt})=0;
+        end
+        if vfoptions_ii.(temp{tt})~=simoptions_ii.(temp{tt})
+            error('EstimateLifeCycleModel_PType_MaximumLikelihood: vfoptions.%s and simoptions.%s must be the same (they differ for permanent type %s)',temp{tt},temp{tt},Names_i{ii})
+        end
+        if simoptions_ii.(temp{tt})>=1 && ~isfield(simoptions_ii,'aprimeFn')
+            error('EstimateLifeCycleModel_PType_MaximumLikelihood: to use %s you must define simoptions.aprimeFn (as well as vfoptions.aprimeFn) (missing for permanent type %s)',temp{tt},Names_i{ii})
+        end
+    end
+    if simoptions_ii.experienceassetu>=1
+        temp2={'n_u','u_grid','pi_u'};
+        for tt=1:length(temp2)
+            if ~isfield(simoptions_ii,temp2{tt})
+                error('EstimateLifeCycleModel_PType_MaximumLikelihood: to use experienceassetu you must define simoptions.%s (as well as vfoptions.%s) (missing for permanent type %s)',temp2{tt},temp2{tt},Names_i{ii})
+            end
+        end
+    end
+end
+
 %% Setup for which parameters are being estimated (as for PType method of moments)
 % First figure out how many parameters there are (tricky as they can be dependent on ptype)
 nEstimParams=0;

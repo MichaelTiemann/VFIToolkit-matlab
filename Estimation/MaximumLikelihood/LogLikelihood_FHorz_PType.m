@@ -10,6 +10,10 @@ function [LogL,LogLi,PTypePosterior,LogLi_bytype]=LogLikelihood_FHorz_PType(Data
 % over the types from ValueFnIter_Case1_FHorz_PType; parameters as structures over the types or with a dimension of length N_i;
 % grids, n_d, n_a, n_z, N_j and options as structures over the types; jequaloneDist in any of the forms StationaryDist_Case1_FHorz_PType
 % takes. A FnsToEvaluate can differ by type, as FnsToEvaluate.(name).(typename). Data and MeasurementError are common to the types.
+% The alternative endogenous states that LogLikelihood_FHorz handles (the experience assets: simoptions.experienceasset,
+% experienceassetu, experienceassetz, experienceassete, experienceassetze) are handled the same way; their options (aprimeFn, and
+% n_u, u_grid, pi_u for experienceassetu) can be common or differ by type (e.g., simoptions.u_grid.ptype002), and the parameters
+% of aprimeFn can differ by type like any other parameter.
 %
 % Data.ptype (optional): N-by-1, the permanent type of each individual when it is observed (1 to N_i, as the order of Names_i), NaN when
 % it is not. For an individual whose type is observed the likelihood is w_k*L_i^k for that type (the probability of being that type
