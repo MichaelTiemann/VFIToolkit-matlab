@@ -855,7 +855,11 @@ end
 transpathoptions=setupGEnewprice3_shooting(transpathoptions,GeneralEqmEqns,PricePathNames,N_i,PricePathSizeVec);
 
 %% Check if using _tminus1 and/or _tplus1 variables, and update PTypeStructure
-[tplus1priceNames,tminus1priceNames,tminus1AggVarsNames,tminus1paramNames,tplus1pricePathkk,use_tplus1price,use_tminus1price,use_tminus1params,use_tminus1AggVars]=inputsFindtplus1tminus1(FnsToEvaluate,GeneralEqmEqns,PricePathNames,ParamPathNames,Names_i,transpathoptions);
+[tplus1priceNames,tminus1priceNames,tminus1AggVarsNames,tminus1paramNames,tplus1pricePathkk,use_tplus1price,use_tminus1price,use_tminus1params,use_tminus1AggVars,~,~,tplus1paramNamesGE]=inputsFindtplus1tminus1(FnsToEvaluate,GeneralEqmEqns,PricePathNames,ParamPathNames,Names_i,transpathoptions);
+% _tplus1 of a ParamPath parameter in FnsToEvaluate, GeneralEqmEqns or intermediateEqns is not yet implemented for MixHorz
+if ~isempty(tplus1paramNamesGE)
+    error('FnsToEvaluate or GeneralEqmEqns use %s_tplus1, but _tplus1 of a ParamPath parameter is not yet implemented for MixHorz transition paths',tplus1paramNamesGE{1})
+end
 % _tminus1 of an aggregate variable is only implemented for the FHorz transition path with permanent types
 if use_tminus1AggVars==1
     error('_tminus1 of an aggregate variable (%s) is not yet implemented for MixHorz transition paths with permanent types (email me if you want this)',tminus1AggVarsNames{1})

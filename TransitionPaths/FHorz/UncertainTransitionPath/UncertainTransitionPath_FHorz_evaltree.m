@@ -57,6 +57,11 @@ end
 % The general eqm conditions at every node, evaluated as TransitionPath_FHorz_singlepathiter does in each period
 nGEeqns=length(GeneralEqmEqnsCell);
 GEcondnTree=zeros(nNodes,nGEeqns);
+% transpathoptions.tplus1paramNamesGE (internal, set by UncertainTransitionPath_FHorz): the ParamPath parameters whose _tplus1 the
+% GeneralEqmEqns_Transition or intermediateEqns use (the value at the child)
+if ~isfield(transpathoptions,'tplus1paramNamesGE')
+    transpathoptions.tplus1paramNamesGE={};
+end
 for kk=1:nNodes
     Parameters_k=Parameters;
     for pp=1:length(ParamPathNames)
@@ -118,6 +123,9 @@ for kk=1:nNodes
         for cc=1:length(children)
             for pp=1:length(tplus1priceNames)
                 Parameters_k.([tplus1priceNames{pp},'_tplus1'])=PricePathOld(children(cc),tplus1pricePathkk(pp));
+            end
+            for pp=1:length(transpathoptions.tplus1paramNamesGE)
+                Parameters_k.([transpathoptions.tplus1paramNamesGE{pp},'_tplus1'])=ParamPathNodes.(transpathoptions.tplus1paramNamesGE{pp})(:,children(cc))';
             end
             if Tree.nodenchild(kk)>0
                 for ff=1:length(tplus1FnNames)

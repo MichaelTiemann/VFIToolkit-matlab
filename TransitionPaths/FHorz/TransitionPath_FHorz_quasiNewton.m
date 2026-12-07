@@ -179,7 +179,7 @@ while GEcondnPathDist>transpathoptions.toleranceGEcondns && itercounter<=transpa
             % It is a linearisation about the final stationary eqm, built by the fake-news algorithm over
             % the age-structured agent state (a,j,z). Its rows and columns are stacked equation-major and
             % price-major, the same layout as f and p here, so no reindexing is required.
-            if use_tminus1price==1 || use_tplus1price==1 || use_tminus1params==1 || use_tminus1AggVars==1 || use_stockvars==1
+            if use_tminus1price==1 || use_tplus1price==1 || use_tminus1params==1 || use_tminus1AggVars==1 || use_stockvars==1 || (isfield(transpathoptions,'tplus1paramNamesGE') && ~isempty(transpathoptions.tplus1paramNamesGE))
                 error('transpathoptions.GEnewprice1.Jacobianmethod=''LudwigSSJ'' cannot be used when the general eqm eqns, FnsToEvaluate, ReturnFn or discount factor refer to the previous or next period (t-1 or t+1 prices, parameters or aggregate variables, or stockvars); use ''LudwigPath'' or ''FullJacobian'' instead')
             end
             J=gpuArray(TransitionPath_FHorz_FakeNewsJacobian(PricePathOld, PricePathNames, PricePathSizeVec, ParamPath, ParamPathNames, ParamPathSizeVec, T, V_final, AgentDist_initial, jequalOneDist, n_d,n_a,n_z,N_j, N_d,N_a,N_z, l_d,l_aprime,l_a,l_z, d_gridvals,aprime_gridvals,a_gridvals,a_grid, z_gridvals_J,pi_z_J,pi_z_J_sim,semizze_gridvals_J_fastOLG, ReturnFn, FnsToEvaluateCell, AggVarNames, FnsToEvaluateParamNames, GEeqnNames, GeneralEqmEqnsCell, GeneralEqmEqnParamNames, Parameters, DiscountFactorParamNames, AgeWeights_T, ReturnFnParamNames, vfoptions, simoptions, transpathoptions));

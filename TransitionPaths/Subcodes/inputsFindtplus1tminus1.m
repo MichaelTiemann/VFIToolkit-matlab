@@ -1,4 +1,4 @@
-function [tplus1priceNames,tminus1priceNames,tminus1AggVarsNames,tminus1paramNames,tplus1pricePathkk,use_tplus1price,use_tminus1price,use_tminus1params,use_tminus1AggVars,tplus1paramNames,use_tplus1params]=inputsFindtplus1tminus1(FnsToEvaluate,GeneralEqmEqns,PricePathNames,ParamPathNames,Names_i,transpathoptions,ReturnFnParamNames,DiscountFactorParamNames)
+function [tplus1priceNames,tminus1priceNames,tminus1AggVarsNames,tminus1paramNames,tplus1pricePathkk,use_tplus1price,use_tminus1price,use_tminus1params,use_tminus1AggVars,tplus1paramNames,use_tplus1params,tplus1paramNamesGE]=inputsFindtplus1tminus1(FnsToEvaluate,GeneralEqmEqns,PricePathNames,ParamPathNames,Names_i,transpathoptions,ReturnFnParamNames,DiscountFactorParamNames)
 % Subscript that is used to determine if there are any '_tminus1' or
 % '_tplus1' variables used as inputs to FnsToEvaluate or GeneralEqmEqns
 % (Used as part of transition path codes). Also looks in transpathoptions.intermediateEqns, when there are any.
@@ -15,8 +15,9 @@ function [tplus1priceNames,tminus1priceNames,tminus1AggVarsNames,tminus1paramNam
 % and can NOT use _tplus1. The discount factor can use _tplus1 (and _tminus1) of a price or a ParamPath
 % parameter. Neither can use an aggregate variable, as the value fn is solved backwards before the
 % aggregates are known. Names found there are added to tminus1priceNames, tminus1paramNames and
-% tplus1priceNames, and the discount factor's _tplus1 of a ParamPath parameter goes in tplus1paramNames
-% (the only place a _tplus1 of a ParamPath parameter is allowed).
+% tplus1priceNames, and the discount factor's _tplus1 of a ParamPath parameter goes in tplus1paramNames.
+% A _tplus1 of a ParamPath parameter in FnsToEvaluate, GeneralEqmEqns or intermediateEqns goes in tplus1paramNamesGE
+% (the 12th output), kept apart so that the value fn step sets only its own.
 
 % Check for using _tminus1 (for price or AggVars) or _tplus1
 FnInputNames={}; % This is what we want to create
@@ -118,7 +119,21 @@ for ii=1:ntplus1
             ntplus1prices=ntplus1prices+1;
             tplus1priceNames{ntplus1prices}=tplus1Names{ii};
             tplus1UsedAsPriceOrAggVar(ii)=1;
-            tplus1pricePathkk(ii)=kk;
+            tplus1pricePathkk(ntplus1prices)=kk; % indexed as tplus1priceNames (was by ii, the same thing while every _tplus1 had to be a price)
+        end
+    end
+end
+% _tplus1 of a ParamPath parameter in FnsToEvaluate, GeneralEqmEqns or intermediateEqns: the parameter in period t+1
+% (period T at t=T-1). Kept apart from tplus1paramNames, which is the discount factor's (the value fn step's) own list.
+tplus1paramNamesGE={}; ntplus1paramsGE=0;
+for ii=1:ntplus1
+    if tplus1UsedAsPriceOrAggVar(ii)==0
+        for kk=1:length(ParamPathNames)
+            if strcmp(tplus1Names{ii},ParamPathNames{kk})
+                ntplus1paramsGE=ntplus1paramsGE+1;
+                tplus1paramNamesGE{ntplus1paramsGE}=tplus1Names{ii};
+                tplus1UsedAsPriceOrAggVar(ii)=1;
+            end
         end
     end
 end
@@ -154,7 +169,7 @@ for ii=1:ntminus1
 end
 % Check that they have all been used, otherwise error
 if prod(tplus1UsedAsPriceOrAggVar)==0
-    error('FnsToEvaluate or GeneralEqmEqns are trying to use a _tplus1 input that is NOT a price')
+    error('FnsToEvaluate or GeneralEqmEqns are trying to use a _tplus1 input that is NEITHER a price NOR a ParamPath parameter')
 elseif prod(tminus1UsedAsPriceOrAggVar)==0
     error('FnsToEvaluate or GeneralEqmEqns are trying to use a _tminus1 input that is NEITHER a price NOR an an aggregate (determined by FnsToEvaluate)')
 end

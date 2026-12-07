@@ -847,10 +847,13 @@ transpathoptions=setupGEnewprice3_shooting(transpathoptions,GeneralEqmEqns,Price
 
 %% Check if using _tminus1 and/or _tplus1 variables.
 % The ReturnFn can use _tminus1 (not _tplus1), and the discount factor _tplus1 and _tminus1, of prices and ParamPath parameters
-[tplus1priceNames,tminus1priceNames,tminus1AggVarsNames,tminus1paramNames,tplus1pricePathkk,use_tplus1price,use_tminus1price,use_tminus1params,use_tminus1AggVars,tplus1paramNames]=inputsFindtplus1tminus1(FnsToEvaluate,GeneralEqmEqns,PricePathNames,ParamPathNames,{},transpathoptions,ReturnFnParamNames,DiscountFactorParamNames);
-% A _tplus1 of a ParamPath parameter is only allowed in the discount factor, so only the value fn step
-% (Step1) needs it; it travels in transpathoptions so that the solvers between here and there do not change.
+[tplus1priceNames,tminus1priceNames,tminus1AggVarsNames,tminus1paramNames,tplus1pricePathkk,use_tplus1price,use_tminus1price,use_tminus1params,use_tminus1AggVars,tplus1paramNames,~,tplus1paramNamesGE]=inputsFindtplus1tminus1(FnsToEvaluate,GeneralEqmEqns,PricePathNames,ParamPathNames,{},transpathoptions,ReturnFnParamNames,DiscountFactorParamNames);
+% The discount factor's _tplus1 of a ParamPath parameter is set by the value fn step (Step1); it travels in
+% transpathoptions so that the solvers between here and there do not change.
 transpathoptions.tplus1paramNames=tplus1paramNames;
+% _tplus1 of a ParamPath parameter in FnsToEvaluate, GeneralEqmEqns or intermediateEqns (set in the forward iteration, by
+% TransitionPath_InfHorz_singlepathiter, which reads it from transpathoptions so the solvers in between do not change)
+transpathoptions.tplus1paramNamesGE=tplus1paramNamesGE;
 % Ludwig's W is built from stationary general eqm solves, which would read a _tminus1/_tplus1 in the ReturnFn or
 % discount factor as a fixed parameter rather than moving it with the price
 if transpathoptions.GEnewprice==1 && strcmp(transpathoptions.GEnewprice1.Jacobianmethod,'LudwigStationary')

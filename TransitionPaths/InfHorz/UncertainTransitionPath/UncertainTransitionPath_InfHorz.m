@@ -41,7 +41,7 @@ function [PricePathTree, UncertainTPathSummary]=UncertainTransitionPath_InfHorz(
 %   The prices of history h are PricePathTree.(price)(UncertainTPathSummary.Tree.histories(h,:)).
 %
 % _tplus1 AND _tminus1, in GeneralEqmEqns_Transition and FnsToEvaluate (as in TransitionPath_InfHorz: _tplus1 of
-% prices, _tminus1 of prices, parameters and aggregates, with transpathoptions.initialvalues for period 1).
+% prices and ParamPath parameters, _tminus1 of prices, parameters and aggregates, with transpathoptions.initialvalues for period 1).
 %   _tminus1 is the value at the parent node.
 %   _tplus1 at a node with one child is the child's price, and at a period T node the node's own (the final eqm). At a
 %     branching node next period's price is not yet known, and a general eqm condition that uses _tplus1 holds IN
@@ -246,7 +246,7 @@ nPrices=length(PricePathNames);
 transpathoptions=setupGEnewprice3_shooting(transpathoptions,GeneralEqmEqns_Transition,PricePathNames);
 
 %% _tplus1 and _tminus1
-% _tplus1 (prices only): at a node with one child it is the child's price, and at a period T node the node's own price
+% _tplus1 (prices and ParamPath parameters): at a node with one child it is the child's value, and at a period T node the node's own
 % (the final eqm), exactly as on a deterministic path. At a branching node next period's price is not known, and a
 % general eqm condition that uses _tplus1 is required to hold in expectation over the children: it is evaluated once for
 % each child c, with c's prices, and GEcondn=sum_c nodecondprob(c)*GEcondn_c. A FnsToEvaluate that uses _tplus1 is
@@ -293,7 +293,9 @@ end
 if usetminus1==1 && ~isfield(transpathoptions,'initialvalues')
     error('UncertainTransitionPath_InfHorz: a _tminus1 input is used, so transpathoptions.initialvalues must be given (it supplies the period 1 values)')
 end
-[tplus1priceNames,tminus1priceNames,tminus1AggVarsNames,tminus1paramNames,tplus1pricePathkk]=inputsFindtplus1tminus1(FnsToEvaluate,GeneralEqmEqns_Transition,PricePathNames,ParamPathNames,{},transpathoptions);
+[tplus1priceNames,tminus1priceNames,tminus1AggVarsNames,tminus1paramNames,tplus1pricePathkk,~,~,~,~,~,~,tplus1paramNamesGE]=inputsFindtplus1tminus1(FnsToEvaluate,GeneralEqmEqns_Transition,PricePathNames,ParamPathNames,{},transpathoptions);
+% _tplus1 of a ParamPath parameter in GeneralEqmEqns_Transition or intermediateEqns: the child's value (read by the evaltree)
+transpathoptions.tplus1paramNamesGE=tplus1paramNamesGE;
 temp=intersect(tminus1AggVarsNames,tplus1FnNames);
 if ~isempty(temp)
     error('UncertainTransitionPath_InfHorz: %s_tminus1 is used, but FnsToEvaluate.%s uses _tplus1, so at a branching node its value depends on which child comes next and its _tminus1 is not defined; not implemented for uncertain transition paths',temp{1},temp{1})

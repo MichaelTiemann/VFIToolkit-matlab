@@ -180,7 +180,7 @@ for ii=1:N_i
     if sum(FnsAndPTypeIndicator_ii)==0
         FnsToEvaluate_temp=struct(); % none of the FnsToEvaluate are relevant to this type, so it has no lags (it still needs its lagsinfo)
     end
-    [tplus1priceNames,tminus1priceNames,tminus1AggVarsNames,tminus1paramNames,tplus1pricePathkk,use_tplus1price,use_tminus1price,use_tminus1params,use_tminus1AggVars]=inputsFindtplus1tminus1(FnsToEvaluate_temp,struct(),PricePathNames_temp,ParamPathNames_temp,{},transpathoptions);
+    [tplus1priceNames,tminus1priceNames,tminus1AggVarsNames,tminus1paramNames,tplus1pricePathkk,use_tplus1price,use_tminus1price,use_tminus1params,use_tminus1AggVars,~,~,tplus1paramNamesGE]=inputsFindtplus1tminus1(FnsToEvaluate_temp,struct(),PricePathNames_temp,ParamPathNames_temp,{},transpathoptions);
     lagsinfo_ii.(iistr).tplus1priceNames=tplus1priceNames;
     lagsinfo_ii.(iistr).tminus1priceNames=tminus1priceNames;
     lagsinfo_ii.(iistr).tminus1AggVarsNames=tminus1AggVarsNames;
@@ -190,6 +190,7 @@ for ii=1:N_i
     lagsinfo_ii.(iistr).use_tminus1price=use_tminus1price;
     lagsinfo_ii.(iistr).use_tminus1params=use_tminus1params;
     lagsinfo_ii.(iistr).use_tminus1AggVars=use_tminus1AggVars;
+    lagsinfo_ii.(iistr).tplus1paramNamesGE=tplus1paramNamesGE;
 end
 
 %% Period by period
@@ -276,6 +277,12 @@ for tt=1:T
                 % Period T is the final stationary eqm, so the price after it is the same as at T
                 Parameters_temp.([lagsinfo.tplus1priceNames{pp},'_tplus1'])=PricePathMatrix_temp(min(tt+1,T),PricePathSizeVec_temp(1,kk):PricePathSizeVec_temp(2,kk));
             end
+        end
+        % _tplus1 of a ParamPath parameter of this ptype (only the names its FnsToEvaluate use); period T is the final
+        % stationary eqm, so after it the same
+        for pp=1:length(lagsinfo.tplus1paramNamesGE)
+            kk=find(strcmp(ParamPathNames_temp,lagsinfo.tplus1paramNamesGE{pp}));
+            Parameters_temp.([lagsinfo.tplus1paramNamesGE{pp},'_tplus1'])=ParamPathMatrix_ii.(iistr)(min(tt+1,T),ParamPathSizeVec_temp(1,kk):ParamPathSizeVec_temp(2,kk));
         end
         Parameters_ii.(iistr)=Parameters_temp;
 

@@ -952,7 +952,10 @@ for ii=1:N_i
 end
 ReturnFnParamNamesAll=unique(ReturnFnParamNamesAll);
 DiscountFactorParamNamesAll=unique(DiscountFactorParamNamesAll);
-[tplus1priceNames,tminus1priceNames,tminus1AggVarsNames,tminus1paramNames,tplus1pricePathkk,use_tplus1price,use_tminus1price,use_tminus1params,use_tminus1AggVars,tplus1paramNames]=inputsFindtplus1tminus1(FnsToEvaluate,GeneralEqmEqns,PricePathNames,ParamPathNamesAll,PTypeStructure.Names_i,transpathoptions,ReturnFnParamNamesAll,DiscountFactorParamNamesAll);
+[tplus1priceNames,tminus1priceNames,tminus1AggVarsNames,tminus1paramNames,tplus1pricePathkk,use_tplus1price,use_tminus1price,use_tminus1params,use_tminus1AggVars,tplus1paramNames,~,tplus1paramNamesGE]=inputsFindtplus1tminus1(FnsToEvaluate,GeneralEqmEqns,PricePathNames,ParamPathNamesAll,PTypeStructure.Names_i,transpathoptions,ReturnFnParamNamesAll,DiscountFactorParamNamesAll);
+% _tplus1 of a ParamPath parameter in GeneralEqmEqns or intermediateEqns (set in the general eqm loop of
+% TransitionPath_InfHorz_PType_singlepathiter, which reads it from transpathoptions)
+transpathoptions.tplus1paramNamesGE=tplus1paramNamesGE;
 
 if ~isempty(transpathoptions.stockvars)
     error('Cannot yet use transpathoptions.stockvars with permanent types')
@@ -994,6 +997,8 @@ for ii=1:N_i
     end
     % The discount factor _tplus1 of a ParamPath parameter is set in the value fn step (read from transpathoptions)
     PTypeStructure.(iistr).transpathoptions.tplus1paramNames=tplus1paramNames;
+    % _tplus1 of a ParamPath parameter in the FnsToEvaluate of this ptype (set in its forward iteration): those on its path
+    PTypeStructure.(iistr).transpathoptions.tplus1paramNamesGE=tplus1paramNamesGE(ismember(tplus1paramNamesGE,PTypeStructure.(iistr).ParamPathNames));
     % A ptype's ReturnFn or discount factor can only lag/lead a ParamPath parameter that is on the path for that
     % ptype (a ParamPath structure with no field for the ptype leaves the parameter off its path, and the value fn
     % step would then never set the _tminus1/_tplus1)

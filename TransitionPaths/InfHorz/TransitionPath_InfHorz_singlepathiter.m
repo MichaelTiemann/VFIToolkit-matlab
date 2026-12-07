@@ -66,6 +66,15 @@ else
 end
 
    %% Iterate forward over t: iterate agent dist, calculate aggvars, evaluate general eqm
+% transpathoptions.tplus1paramNamesGE (internal, set by TransitionPath_InfHorz): the ParamPath parameters whose _tplus1 the
+% FnsToEvaluate, GeneralEqmEqns or intermediateEqns use. The other callers of this command may not set it.
+if ~isfield(transpathoptions,'tplus1paramNamesGE')
+    transpathoptions.tplus1paramNamesGE={};
+end
+tplus1paramGEkk=zeros(1,length(transpathoptions.tplus1paramNamesGE)); % where each is in ParamPathNames
+for pp=1:length(transpathoptions.tplus1paramNamesGE)
+    tplus1paramGEkk(pp)=find(strcmp(ParamPathNames,transpathoptions.tplus1paramNamesGE{pp}));
+end
 % Call AgentDist the current periods distn and AgentDistnext the next periods distn which we must calculate
 AgentDist=AgentDist_initial;
 
@@ -133,6 +142,11 @@ for tt=1:T-1
             kk=tplus1pricePathkk(pp);
             Parameters.([tplus1priceNames{pp},'_tplus1'])=PricePathOld(tt+1,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk)); % Make is so that the time t+1 variables can be used
         end
+    end
+    % Get t+1 ParamPath (only the names the FnsToEvaluate, GeneralEqmEqns and intermediateEqns use)
+    for pp=1:length(tplus1paramGEkk)
+        kk=tplus1paramGEkk(pp);
+        Parameters.([ParamPathNames{kk},'_tplus1'])=ParamPath(tt+1,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
     end
 
     %% Get the current optimal policy, and iterate the agent dist

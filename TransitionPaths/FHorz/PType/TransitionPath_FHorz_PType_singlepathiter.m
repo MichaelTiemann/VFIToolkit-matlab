@@ -133,6 +133,11 @@ if use_tminus1AggVars==1
     end
 end
 
+% transpathoptions.tplus1paramNamesGE (internal, set by TransitionPath_Case1_FHorz_PType): the ParamPath parameters whose
+% _tplus1 the GeneralEqmEqns or intermediateEqns use
+if ~isfield(transpathoptions,'tplus1paramNamesGE')
+    transpathoptions.tplus1paramNamesGE={};
+end
 for tt=1:T-1
 
     % Get t-1 PricePath, ParamPath and AggVars before we update them
@@ -219,6 +224,21 @@ for tt=1:T-1
                 else
                     Parameters_ii.(iistr).([tplus1priceNames{pp},'_tplus1'])=Parameters.([tplus1priceNames{pp},'_tplus1']);
                 end
+            end
+        end
+    end
+    % Get t+1 ParamPath (only the names the GeneralEqmEqns and intermediateEqns use): Parameters the parameters common to
+    % all ptypes, Parameters_ii each ptype's own
+    for pp=1:length(transpathoptions.tplus1paramNamesGE)
+        kk=find(strcmp(ParamPathNames,transpathoptions.tplus1paramNamesGE{pp}));
+        if ~isempty(kk)
+            Parameters.([ParamPathNames{kk},'_tplus1'])=ParamPath(tt+1,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+        end
+        for ii=1:N_i
+            iistr=Names_i{ii};
+            kk=find(strcmp(PTypeStructure.(iistr).ParamPathNames,transpathoptions.tplus1paramNamesGE{pp}));
+            if ~isempty(kk)
+                Parameters_ii.(iistr).([PTypeStructure.(iistr).ParamPathNames{kk},'_tplus1'])=PTypeStructure.(iistr).ParamPath(tt+1,PTypeStructure.(iistr).ParamPathSizeVec(1,kk):PTypeStructure.(iistr).ParamPathSizeVec(2,kk));
             end
         end
     end
