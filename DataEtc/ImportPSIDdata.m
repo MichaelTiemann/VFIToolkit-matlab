@@ -31,6 +31,11 @@ function output1 = ImportPSIDdata(jobname,options)
 %      valid; without that either, over all persons. So, e.g., a head present that year gets the
 %      income (or Inap./DK code) of another head present that year, and sample sizes after
 %      selecting present heads are realistic. The groups are in output1.randomizegroups.
+%      Small groups: within a group the counts of each value are kept, so a person alone in a
+%      group would keep their real value. So, for each variable, groups with fewer than
+%      options.mingroupsize non-blank cells are pooled; if the pool is still smaller than
+%      that, it is merged into the largest group (with a warning saying how many). Which groups
+%      were merged is in output1.randomizemerges.
 %   'continuous' variables are additionally jittered (valid values only; special codes are
 %      moved by the shuffle but never changed): each value is replaced by a
 %      uniform draw between two adjacent order statistics, at a rank drawn at random
@@ -51,6 +56,8 @@ function output1 = ImportPSIDdata(jobname,options)
 %   options.noisewindow=0.05: jitter window as a fraction of the number of valid
 %                            observations of each variable (0 means just permute).
 %   options.idvariables={}:  names of further variables to treat as 'id' (kept fixed).
+%   options.mingroupsize=10: smallest number of non-blank cells a variable's group may have
+%                            before it is merged (see above).
 %
 % Output fields besides the variables themselves:
 %   output1.datatype:   'rawdata' or 'randomize' (put this in the filenames of anything
@@ -59,6 +66,8 @@ function output1 = ImportPSIDdata(jobname,options)
 %   output1.isInjected: 1-by-N logical, true for the injected persons ('rawdata': all false)
 %   output1.randomizegroups ('randomize' only): for each year (field 'y1990' etc.), group
 %                       (1-by-N, real persons) and basedon (the id variables that define it)
+%   output1.randomizemerges ('randomize' only): for each variable with merged groups, a
+%                       matrix with rows [group, group it was shuffled with]
 %   output1.(name).codebook: label, year, type ('id'|'categorical'|'continuous'), width,
 %                       codes (value-labelled values and labels), ranges (labelled
 %                       value ranges), specialcodes (values 'randomize' never jitters)
@@ -93,6 +102,12 @@ if ~isfield(options,'noisewindow')
 end
 if ~isfield(options,'idvariables')
     options.idvariables={};
+end
+if ~isfield(options,'mingroupsize')
+    options.mingroupsize=10;
+end
+if ~isscalar(options.mingroupsize) || options.mingroupsize<1 || options.mingroupsize~=round(options.mingroupsize)
+    error('ImportPSIDdata: options.mingroupsize must be a positive integer')
 end
 if options.noisewindow<0 || options.noisewindow>=1
     error('ImportPSIDdata: options.noisewindow must be in [0,1)')
@@ -524,6 +539,8 @@ if strcmp(options.datatype,'randomize')
     clear idinfo seqvalue relvalue intvalue role grp
     fprintf('ImportPSIDdata: randomize shuffles within groups; years with groups from sequence number/relation to head: %i, from interview number only: %i, no grouping: %i (variables of years without id variables: no grouping) \n',nyearsby(1),nyearsby(2),nyearsby(3))
 
+    randomizemerges=struct();
+    nmergevars=0; nmergegroups=0; nmergecells=0; ntoofewvars=0; % for the warning about small groups
     for ii=1:nPSIDvariables
         name=PSIDsummary.name{ii};
         name=name{:};
@@ -548,6 +565,27 @@ if strcmp(options.datatype,'randomize')
                 grp=randomizegroups.(yf).group;
             else
                 grp=ones(1,nPSIDhouseholds,'uint8');
+            end
+            % Small groups: pool the groups with fewer than options.mingroupsize non-blank cells; if the
+            % pool is still too small, merge it into the largest group
+            ngroup=accumarray(double(grp(~isnan(x)))',1,[double(max(grp)),1])';
+            issmall=(ngroup>0 & ngroup<options.mingroupsize);
+            if any(issmall)
+                smallgroups=find(issmall);
+                poolgroup=smallgroups(1);
+                if sum(ngroup(smallgroups))<options.mingroupsize && any(ngroup>=options.mingroupsize)
+                    [~,poolgroup]=max(ngroup.*(~issmall));
+                end
+                if numel(smallgroups)>1 || poolgroup~=smallgroups(1)
+                    grp(ismember(grp,smallgroups))=poolgroup;
+                    randomizemerges.(name)=[smallgroups(:),poolgroup*ones(numel(smallgroups),1)];
+                    nmergevars=nmergevars+1;
+                    nmergegroups=nmergegroups+numel(smallgroups);
+                    nmergecells=nmergecells+sum(ngroup(smallgroups));
+                end
+                if sum(~isnan(x))<options.mingroupsize
+                    ntoofewvars=ntoofewvars+1;
+                end
             end
             for gg=1:max(grp)
                 shufflepos=find(grp==gg & ~isnan(x));
@@ -609,6 +647,10 @@ if strcmp(options.datatype,'randomize')
     end
     PSIDexplore.isInjected=[false(1,nPSIDhouseholds),true(1,nInject)];
     PSIDexplore.randomizegroups=randomizegroups;
+    PSIDexplore.randomizemerges=randomizemerges;
+    if nmergevars>0 || ntoofewvars>0
+        warning('ImportPSIDdata: randomize merged %i groups with fewer than %i non-blank cells (%i cells in all, in %i variables) into larger groups; %i variables have fewer than %i non-blank cells in all, so are shuffled as one small group',nmergegroups,options.mingroupsize,nmergecells,nmergevars,ntoofewvars,options.mingroupsize)
+    end
     clear randstream
     fprintf('ImportPSIDdata: randomized data, %i injected persons appended (flagged by isInjected) \n',nInject)
 end
