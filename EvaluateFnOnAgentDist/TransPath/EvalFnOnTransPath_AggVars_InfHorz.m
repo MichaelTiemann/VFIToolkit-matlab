@@ -121,7 +121,7 @@ simoptions.outputasstructure=0;
 simoptions.AggVarNames=AggVarNames;
 
 %% Check if using _tminus1 and/or _tplus1 variables.
-[tplus1priceNames,tminus1priceNames,tminus1AggVarsNames,tminus1paramNames,tplus1pricePathkk,use_tplus1price,use_tminus1price,use_tminus1params,use_tminus1AggVars]=inputsFindtplus1tminus1(FnsToEvaluate,struct(),PricePathNames,ParamPathNames,{},transpathoptions);
+[tplus1priceNames,tminus1priceNames,tminus1AggVarsNames,tminus1paramNames,tplus1pricePathkk,use_tplus1price,use_tminus1price,use_tminus1params,use_tminus1AggVars,~,~,tplus1paramNamesGE]=inputsFindtplus1tminus1(FnsToEvaluate,struct(),PricePathNames,ParamPathNames,{},transpathoptions);
 
 
 %% The _tminus1 and _tplus1 values come from transpathoptions.initialvalues
@@ -216,6 +216,11 @@ for tt=1:T
             % Period T is the final stationary eqm, so the price after it is the same as at T
             Parameters.([tplus1priceNames{pp},'_tplus1'])=PricePath(min(tt+1,T),PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
         end
+    end
+    % _tplus1 of a ParamPath parameter (only the names the FnsToEvaluate use); period T is the final stationary eqm, so after it the same
+    for pp=1:length(tplus1paramNamesGE)
+        kk=find(strcmp(ParamPathNames,tplus1paramNamesGE{pp}));
+        Parameters.([tplus1paramNamesGE{pp},'_tplus1'])=ParamPath(min(tt+1,T),ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
     end
 
     AgentDist=AgentDistPath(:,tt);

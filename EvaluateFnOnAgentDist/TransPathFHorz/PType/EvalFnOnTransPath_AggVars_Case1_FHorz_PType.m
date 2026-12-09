@@ -43,6 +43,25 @@ for ii=1:N_i
         if ~isfield(transpathoptions_temp,'verboseparams')
             transpathoptions_temp.verboseparams=0;
         end
+        % PType_Options() drops transpathoptions.initialvalues (a structure with no field named after the ptype), but the
+        % FnsToEvaluate can use _tminus1. An initial value that depends on ptype is a structure (with a field for every
+        % ptype, named by Names_i) or a vector of length N_i, and each ptype is given just its own value.
+        if isfield(transpathoptions,'initialvalues')
+            transpathoptions_temp.initialvalues=struct();
+            initialvaluenames=fieldnames(transpathoptions.initialvalues);
+            for vv=1:length(initialvaluenames)
+                temp=transpathoptions.initialvalues.(initialvaluenames{vv});
+                if isstruct(temp)
+                    if isfield(temp,iistr)
+                        transpathoptions_temp.initialvalues.(initialvaluenames{vv})=temp.(iistr);
+                    end
+                elseif length(temp)==N_i && N_i>1
+                    transpathoptions_temp.initialvalues.(initialvaluenames{vv})=temp(ii);
+                else
+                    transpathoptions_temp.initialvalues.(initialvaluenames{vv})=temp;
+                end
+            end
+        end
     else
         transpathoptions_temp.verbose=0;
         transpathoptions_temp.verboseparams=0;

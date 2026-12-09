@@ -1,4 +1,4 @@
-function [VPath,PolicyIndexesPath,aprimeReferencePath,lsdiag]=TransitionPath_FHorz_substeps_Step1_ValueFnIter_SemiExo(T,PolicyIndexesPath,aprimeReferencePath,V_final,Parameters,PricePathOld,ParamPath,PricePathSizeVec,ParamPathSizeVec,PricePathNames,ParamPathNames,n_d1,n_d2,n_a,n_semiz,n_z,n_e,N_j,N_z,N_e,d1_gridvals,d2_gridvals,a_grid,z_gridvals_J,semiz_gridvals_J,e_gridvals_J,pi_z_J,pi_semiz_J,pi_e_J,ReturnFn,DiscountFactorParamNames,ReturnFnParamNames,transpathoptions,vfoptions)
+function [VPath,PolicyIndexesPath,aprimeReferencePath,lsdiag]=TransitionPath_FHorz_substeps_Step1_ValueFnIter_SemiExo(T,PolicyIndexesPath,aprimeReferencePath,V_final,Parameters,PricePathOld,ParamPath,PricePathSizeVec,ParamPathSizeVec,PricePathNames,ParamPathNames,n_d1,n_d2,n_a,n_semiz,n_z,n_e,N_j,N_z,N_e,d1_gridvals,d2_gridvals,a_grid,z_gridvals_J,semiz_gridvals_J,e_gridvals_J,pi_z_J,pi_semiz_J,pi_e_J,ReturnFn,DiscountFactorParamNames,ReturnFnParamNames,transpathoptions,vfoptions,tminus1priceNames,tminus1paramNames,tplus1priceNames,tplus1paramNames)
 % Semi-exogenous state: transitions of semiz depend on the decision variable d2.
 % The semiz state is always present, so V always keeps a 'bothz' dimension, where bothz=(semiz,z) with semiz indexing fastest (when N_z=0, bothz is just semiz).
 % Inputs:
@@ -90,9 +90,29 @@ if transpathoptions.fullsweepslowOLG==1 && vfoptions.localsearch==0
     for ttr=1:T-1 %so tt=T-ttr
         for kk=1:length(PricePathNames)
             Parameters.(PricePathNames{kk})=PricePathOld(T-ttr,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+            if any(strcmp(PricePathNames{kk},tminus1priceNames))
+                if T-ttr>1
+                    Parameters.([PricePathNames{kk},'_tminus1'])=PricePathOld(T-ttr-1,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+                else
+                    Parameters.([PricePathNames{kk},'_tminus1'])=transpathoptions.initialvalues.(PricePathNames{kk});
+                end
+            end
+            if any(strcmp(PricePathNames{kk},tplus1priceNames))
+                Parameters.([PricePathNames{kk},'_tplus1'])=PricePathOld(T-ttr+1,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+            end
         end
         for kk=1:length(ParamPathNames)
             Parameters.(ParamPathNames{kk})=ParamPath(T-ttr,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+            if any(strcmp(ParamPathNames{kk},tminus1paramNames))
+                if T-ttr>1
+                    Parameters.([ParamPathNames{kk},'_tminus1'])=ParamPath(T-ttr-1,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+                else
+                    Parameters.([ParamPathNames{kk},'_tminus1'])=transpathoptions.initialvalues.(ParamPathNames{kk});
+                end
+            end
+            if any(strcmp(ParamPathNames{kk},tplus1paramNames))
+                Parameters.([ParamPathNames{kk},'_tplus1'])=ParamPath(T-ttr+1,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+            end
         end
         if transpathoptions.zpathtrivial==0 && N_z>0
             z_gridvals_J=transpathoptions.fullsweep.z_gridvals_J_T(:,:,:,T-ttr);
@@ -138,9 +158,29 @@ elseif transpathoptions.fastOLG==0
         for ttr=1:T-1 %so tt=T-ttr
             for kk=1:length(PricePathNames)
                 Parameters.(PricePathNames{kk})=PricePathOld(T-ttr,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+                if any(strcmp(PricePathNames{kk},tminus1priceNames))
+                    if T-ttr>1
+                        Parameters.([PricePathNames{kk},'_tminus1'])=PricePathOld(T-ttr-1,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+                    else
+                        Parameters.([PricePathNames{kk},'_tminus1'])=transpathoptions.initialvalues.(PricePathNames{kk});
+                    end
+                end
+                if any(strcmp(PricePathNames{kk},tplus1priceNames))
+                    Parameters.([PricePathNames{kk},'_tplus1'])=PricePathOld(T-ttr+1,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+                end
             end
             for kk=1:length(ParamPathNames)
                 Parameters.(ParamPathNames{kk})=ParamPath(T-ttr,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+                if any(strcmp(ParamPathNames{kk},tminus1paramNames))
+                    if T-ttr>1
+                        Parameters.([ParamPathNames{kk},'_tminus1'])=ParamPath(T-ttr-1,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+                    else
+                        Parameters.([ParamPathNames{kk},'_tminus1'])=transpathoptions.initialvalues.(ParamPathNames{kk});
+                    end
+                end
+                if any(strcmp(ParamPathNames{kk},tplus1paramNames))
+                    Parameters.([ParamPathNames{kk},'_tplus1'])=ParamPath(T-ttr+1,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+                end
             end
 
             if transpathoptions.semizpathtrivial==0
@@ -199,9 +239,29 @@ elseif transpathoptions.fastOLG==0
         for ttr=1:T-1 %so tt=T-ttr
             for kk=1:length(PricePathNames)
                 Parameters.(PricePathNames{kk})=PricePathOld(T-ttr,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+                if any(strcmp(PricePathNames{kk},tminus1priceNames))
+                    if T-ttr>1
+                        Parameters.([PricePathNames{kk},'_tminus1'])=PricePathOld(T-ttr-1,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+                    else
+                        Parameters.([PricePathNames{kk},'_tminus1'])=transpathoptions.initialvalues.(PricePathNames{kk});
+                    end
+                end
+                if any(strcmp(PricePathNames{kk},tplus1priceNames))
+                    Parameters.([PricePathNames{kk},'_tplus1'])=PricePathOld(T-ttr+1,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+                end
             end
             for kk=1:length(ParamPathNames)
                 Parameters.(ParamPathNames{kk})=ParamPath(T-ttr,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+                if any(strcmp(ParamPathNames{kk},tminus1paramNames))
+                    if T-ttr>1
+                        Parameters.([ParamPathNames{kk},'_tminus1'])=ParamPath(T-ttr-1,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+                    else
+                        Parameters.([ParamPathNames{kk},'_tminus1'])=transpathoptions.initialvalues.(ParamPathNames{kk});
+                    end
+                end
+                if any(strcmp(ParamPathNames{kk},tplus1paramNames))
+                    Parameters.([ParamPathNames{kk},'_tplus1'])=ParamPath(T-ttr+1,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+                end
             end
 
             if transpathoptions.zpathtrivial==0
@@ -264,9 +324,29 @@ elseif transpathoptions.fastOLG==0
         for ttr=1:T-1 %so tt=T-ttr
             for kk=1:length(PricePathNames)
                 Parameters.(PricePathNames{kk})=PricePathOld(T-ttr,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+                if any(strcmp(PricePathNames{kk},tminus1priceNames))
+                    if T-ttr>1
+                        Parameters.([PricePathNames{kk},'_tminus1'])=PricePathOld(T-ttr-1,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+                    else
+                        Parameters.([PricePathNames{kk},'_tminus1'])=transpathoptions.initialvalues.(PricePathNames{kk});
+                    end
+                end
+                if any(strcmp(PricePathNames{kk},tplus1priceNames))
+                    Parameters.([PricePathNames{kk},'_tplus1'])=PricePathOld(T-ttr+1,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+                end
             end
             for kk=1:length(ParamPathNames)
                 Parameters.(ParamPathNames{kk})=ParamPath(T-ttr,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+                if any(strcmp(ParamPathNames{kk},tminus1paramNames))
+                    if T-ttr>1
+                        Parameters.([ParamPathNames{kk},'_tminus1'])=ParamPath(T-ttr-1,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+                    else
+                        Parameters.([ParamPathNames{kk},'_tminus1'])=transpathoptions.initialvalues.(ParamPathNames{kk});
+                    end
+                end
+                if any(strcmp(ParamPathNames{kk},tplus1paramNames))
+                    Parameters.([ParamPathNames{kk},'_tplus1'])=ParamPath(T-ttr+1,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+                end
             end
 
             if transpathoptions.epathtrivial==0
@@ -329,9 +409,29 @@ elseif transpathoptions.fastOLG==0
         for ttr=1:T-1 %so tt=T-ttr
             for kk=1:length(PricePathNames)
                 Parameters.(PricePathNames{kk})=PricePathOld(T-ttr,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+                if any(strcmp(PricePathNames{kk},tminus1priceNames))
+                    if T-ttr>1
+                        Parameters.([PricePathNames{kk},'_tminus1'])=PricePathOld(T-ttr-1,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+                    else
+                        Parameters.([PricePathNames{kk},'_tminus1'])=transpathoptions.initialvalues.(PricePathNames{kk});
+                    end
+                end
+                if any(strcmp(PricePathNames{kk},tplus1priceNames))
+                    Parameters.([PricePathNames{kk},'_tplus1'])=PricePathOld(T-ttr+1,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+                end
             end
             for kk=1:length(ParamPathNames)
                 Parameters.(ParamPathNames{kk})=ParamPath(T-ttr,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+                if any(strcmp(ParamPathNames{kk},tminus1paramNames))
+                    if T-ttr>1
+                        Parameters.([ParamPathNames{kk},'_tminus1'])=ParamPath(T-ttr-1,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+                    else
+                        Parameters.([ParamPathNames{kk},'_tminus1'])=transpathoptions.initialvalues.(ParamPathNames{kk});
+                    end
+                end
+                if any(strcmp(ParamPathNames{kk},tplus1paramNames))
+                    Parameters.([ParamPathNames{kk},'_tplus1'])=ParamPath(T-ttr+1,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+                end
             end
 
             if transpathoptions.zpathtrivial==0
@@ -405,9 +505,29 @@ elseif transpathoptions.fastOLG==1
         for ttr=1:T-1 % so tt=T-ttr
             for kk=1:length(PricePathNames)
                 Parameters.(PricePathNames{kk})=PricePathOld(T-ttr,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+                if any(strcmp(PricePathNames{kk},tminus1priceNames))
+                    if T-ttr>1
+                        Parameters.([PricePathNames{kk},'_tminus1'])=PricePathOld(T-ttr-1,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+                    else
+                        Parameters.([PricePathNames{kk},'_tminus1'])=transpathoptions.initialvalues.(PricePathNames{kk});
+                    end
+                end
+                if any(strcmp(PricePathNames{kk},tplus1priceNames))
+                    Parameters.([PricePathNames{kk},'_tplus1'])=PricePathOld(T-ttr+1,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+                end
             end
             for kk=1:length(ParamPathNames)
                 Parameters.(ParamPathNames{kk})=ParamPath(T-ttr,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+                if any(strcmp(ParamPathNames{kk},tminus1paramNames))
+                    if T-ttr>1
+                        Parameters.([ParamPathNames{kk},'_tminus1'])=ParamPath(T-ttr-1,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+                    else
+                        Parameters.([ParamPathNames{kk},'_tminus1'])=transpathoptions.initialvalues.(ParamPathNames{kk});
+                    end
+                end
+                if any(strcmp(ParamPathNames{kk},tplus1paramNames))
+                    Parameters.([ParamPathNames{kk},'_tplus1'])=ParamPath(T-ttr+1,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+                end
             end
 
             if transpathoptions.semizpathtrivial==0
@@ -466,9 +586,29 @@ elseif transpathoptions.fastOLG==1
         for ttr=1:T-1 %so tt=T-ttr
             for kk=1:length(PricePathNames)
                 Parameters.(PricePathNames{kk})=PricePathOld(T-ttr,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+                if any(strcmp(PricePathNames{kk},tminus1priceNames))
+                    if T-ttr>1
+                        Parameters.([PricePathNames{kk},'_tminus1'])=PricePathOld(T-ttr-1,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+                    else
+                        Parameters.([PricePathNames{kk},'_tminus1'])=transpathoptions.initialvalues.(PricePathNames{kk});
+                    end
+                end
+                if any(strcmp(PricePathNames{kk},tplus1priceNames))
+                    Parameters.([PricePathNames{kk},'_tplus1'])=PricePathOld(T-ttr+1,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+                end
             end
             for kk=1:length(ParamPathNames)
                 Parameters.(ParamPathNames{kk})=ParamPath(T-ttr,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+                if any(strcmp(ParamPathNames{kk},tminus1paramNames))
+                    if T-ttr>1
+                        Parameters.([ParamPathNames{kk},'_tminus1'])=ParamPath(T-ttr-1,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+                    else
+                        Parameters.([ParamPathNames{kk},'_tminus1'])=transpathoptions.initialvalues.(ParamPathNames{kk});
+                    end
+                end
+                if any(strcmp(ParamPathNames{kk},tplus1paramNames))
+                    Parameters.([ParamPathNames{kk},'_tplus1'])=ParamPath(T-ttr+1,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+                end
             end
 
             if transpathoptions.zpathtrivial==0
@@ -531,9 +671,29 @@ elseif transpathoptions.fastOLG==1
         for ttr=1:T-1 %so tt=T-ttr
             for kk=1:length(PricePathNames)
                 Parameters.(PricePathNames{kk})=PricePathOld(T-ttr,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+                if any(strcmp(PricePathNames{kk},tminus1priceNames))
+                    if T-ttr>1
+                        Parameters.([PricePathNames{kk},'_tminus1'])=PricePathOld(T-ttr-1,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+                    else
+                        Parameters.([PricePathNames{kk},'_tminus1'])=transpathoptions.initialvalues.(PricePathNames{kk});
+                    end
+                end
+                if any(strcmp(PricePathNames{kk},tplus1priceNames))
+                    Parameters.([PricePathNames{kk},'_tplus1'])=PricePathOld(T-ttr+1,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+                end
             end
             for kk=1:length(ParamPathNames)
                 Parameters.(ParamPathNames{kk})=ParamPath(T-ttr,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+                if any(strcmp(ParamPathNames{kk},tminus1paramNames))
+                    if T-ttr>1
+                        Parameters.([ParamPathNames{kk},'_tminus1'])=ParamPath(T-ttr-1,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+                    else
+                        Parameters.([ParamPathNames{kk},'_tminus1'])=transpathoptions.initialvalues.(ParamPathNames{kk});
+                    end
+                end
+                if any(strcmp(ParamPathNames{kk},tplus1paramNames))
+                    Parameters.([ParamPathNames{kk},'_tplus1'])=ParamPath(T-ttr+1,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+                end
             end
 
             if transpathoptions.epathtrivial==0
@@ -596,9 +756,29 @@ elseif transpathoptions.fastOLG==1
         for ttr=1:T-1 %so tt=T-ttr
             for kk=1:length(PricePathNames)
                 Parameters.(PricePathNames{kk})=PricePathOld(T-ttr,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+                if any(strcmp(PricePathNames{kk},tminus1priceNames))
+                    if T-ttr>1
+                        Parameters.([PricePathNames{kk},'_tminus1'])=PricePathOld(T-ttr-1,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+                    else
+                        Parameters.([PricePathNames{kk},'_tminus1'])=transpathoptions.initialvalues.(PricePathNames{kk});
+                    end
+                end
+                if any(strcmp(PricePathNames{kk},tplus1priceNames))
+                    Parameters.([PricePathNames{kk},'_tplus1'])=PricePathOld(T-ttr+1,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+                end
             end
             for kk=1:length(ParamPathNames)
                 Parameters.(ParamPathNames{kk})=ParamPath(T-ttr,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+                if any(strcmp(ParamPathNames{kk},tminus1paramNames))
+                    if T-ttr>1
+                        Parameters.([ParamPathNames{kk},'_tminus1'])=ParamPath(T-ttr-1,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+                    else
+                        Parameters.([ParamPathNames{kk},'_tminus1'])=transpathoptions.initialvalues.(ParamPathNames{kk});
+                    end
+                end
+                if any(strcmp(ParamPathNames{kk},tplus1paramNames))
+                    Parameters.([ParamPathNames{kk},'_tplus1'])=ParamPath(T-ttr+1,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+                end
             end
 
             if transpathoptions.zpathtrivial==0

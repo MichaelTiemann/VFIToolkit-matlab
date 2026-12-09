@@ -1,4 +1,4 @@
-function [GEcondnPath,AggVarsPath,PolicyIndexesPath,PricePathNew,aprimeReferencePath,lsdiag]=TransitionPath_FHorz_singlepathiter(PricePathOld, PricePathNames, PricePathSizeVec, ParamPath, ParamPathNames, ParamPathSizeVec, T, V_final, AgentDist_initial, jequalOneDist, n_d,n_a,n_z,n_e,N_j, N_d,N_a,N_semiz,N_z,N_e, l_d,l_aprime,l_a,l_semiz,l_z,l_e, d_gridvals, aprime_gridvals,a_gridvals,a_grid,semiz_gridvals_J,z_gridvals_J,e_gridvals_J,semizze_gridvals_J_fastOLG, pi_semiz_J, pi_z_J,pi_e_J,pi_e_J_vf,pi_semiz_J_sim,pi_z_J_sim,pi_e_J_sim, ReturnFn, FnsToEvaluateCell, AggVarNames, FnsToEvaluateParamNames, GeneralEqmEqnsCell, GeneralEqmEqnParamNames, Parameters, DiscountFactorParamNames, AgeWeights_T, ReturnFnParamNames, use_tminus1price, use_tminus1params, use_tplus1price, use_tminus1AggVars, use_stockvars, tminus1priceNames, tminus1paramNames, tplus1priceNames, tplus1pricePathkk, tminus1AggVarsNames, stockvarsNames, stockvarInPricePathNames, vfoptions, simoptions, transpathoptions, itercounter, PolicyIndexesPath, aprimeReferencePath, N_probs, II1, II2, exceptlastj, exceptfirstj, justfirstj)
+function [GEcondnPath,AggVarsPath,PolicyIndexesPath,PricePathNew,aprimeReferencePath,lsdiag,CustomModelStatsStore]=TransitionPath_FHorz_singlepathiter(PricePathOld, PricePathNames, PricePathSizeVec, ParamPath, ParamPathNames, ParamPathSizeVec, T, V_final, AgentDist_initial, jequalOneDist, n_d,n_a,n_z,n_e,N_j, N_d,N_a,N_semiz,N_z,N_e, l_d,l_aprime,l_a,l_semiz,l_z,l_e, d_gridvals, aprime_gridvals,a_gridvals,a_grid,semiz_gridvals_J,z_gridvals_J,e_gridvals_J,semizze_gridvals_J_fastOLG, pi_semiz_J, pi_z_J,pi_e_J,pi_e_J_vf,pi_semiz_J_sim,pi_z_J_sim,pi_e_J_sim, ReturnFn, FnsToEvaluateCell, AggVarNames, FnsToEvaluateParamNames, GeneralEqmEqnsCell, GeneralEqmEqnParamNames, Parameters, DiscountFactorParamNames, AgeWeights_T, ReturnFnParamNames, use_tminus1price, use_tminus1params, use_tplus1price, use_tminus1AggVars, use_stockvars, tminus1priceNames, tminus1paramNames, tplus1priceNames, tplus1pricePathkk, tminus1AggVarsNames, stockvarsNames, stockvarInPricePathNames, vfoptions, simoptions, transpathoptions, itercounter, PolicyIndexesPath, aprimeReferencePath, N_probs, II1, II2, exceptlastj, exceptfirstj, justfirstj)
 % One iteration of the transition path at a given price path: the value function backwards over t,
 % then the agent distribution forwards over t, evaluating the general eqm conditions as it goes.
 % This is a pure function of PricePathOld given the setup: the agent distribution is reset to
@@ -40,6 +40,13 @@ end
 if ~isfield(transpathoptions,'useCustomModelStats')
     transpathoptions.useCustomModelStats=0;
 end
+% transpathoptions.CustomModelStatsStore=1 (internal only, set by TransitionPath_Case1_FHorz_PType for each ptype): rather
+% than call CustomModelStats, keep each period's V, Policy and AgentDist (and z grids) in the output CustomModelStatsStore,
+% a structure array over periods, so that TransitionPath_FHorz_PType_singlepathiter can call it once per period on every ptype
+if ~isfield(transpathoptions,'CustomModelStatsStore')
+    transpathoptions.CustomModelStatsStore=0;
+end
+CustomModelStatsStore=repmat(struct('V',[],'Policy',[],'AgentDist',[],'z_gridvals_J',[],'pi_z_J',[]),T-1,1); % stays empty unless transpathoptions.CustomModelStatsStore=1
 GEcondnPath=zeros(T-1,sum(1+(N_j-1)*(transpathoptions.GE_by_age==1)),'gpuArray');
 
 %%
@@ -59,11 +66,16 @@ VPath=[]; % Step1 fills it when transpathoptions.useCustomModelStats=1, [N_a*N_s
 if ~isfield(transpathoptions,'skipStep1ValueFnIter')
     transpathoptions.skipStep1ValueFnIter=0;
 end
+% transpathoptions.tplus1paramNames (internal, set by TransitionPath_Case1_FHorz): the ParamPath parameters whose _tplus1 the
+% discount factor uses. The PType and MixHorz transition paths that also reach here may not set it.
+if ~isfield(transpathoptions,'tplus1paramNames')
+    transpathoptions.tplus1paramNames={};
+end
 if transpathoptions.skipStep1ValueFnIter==0
     if N_semiz==0
-        [VPath,PolicyIndexesPath,aprimeReferencePath,lsdiag]=TransitionPath_FHorz_substeps_Step1_ValueFnIter(T,PolicyIndexesPath,aprimeReferencePath,V_final,Parameters,PricePathOld,ParamPath,PricePathSizeVec,ParamPathSizeVec,PricePathNames,ParamPathNames,n_d,n_a,n_z,n_e,N_j,N_z,N_e,d_gridvals, a_grid, z_gridvals_J,e_gridvals_J,pi_z_J,pi_e_J,ReturnFn,DiscountFactorParamNames, ReturnFnParamNames, transpathoptions,vfoptions);
+        [VPath,PolicyIndexesPath,aprimeReferencePath,lsdiag]=TransitionPath_FHorz_substeps_Step1_ValueFnIter(T,PolicyIndexesPath,aprimeReferencePath,V_final,Parameters,PricePathOld,ParamPath,PricePathSizeVec,ParamPathSizeVec,PricePathNames,ParamPathNames,n_d,n_a,n_z,n_e,N_j,N_z,N_e,d_gridvals, a_grid, z_gridvals_J,e_gridvals_J,pi_z_J,pi_e_J,ReturnFn,DiscountFactorParamNames, ReturnFnParamNames, transpathoptions,vfoptions,tminus1priceNames,tminus1paramNames,tplus1priceNames,transpathoptions.tplus1paramNames);
     else
-        [VPath,PolicyIndexesPath,aprimeReferencePath,lsdiag]=TransitionPath_FHorz_substeps_Step1_ValueFnIter_SemiExo(T,PolicyIndexesPath,aprimeReferencePath,V_final,Parameters,PricePathOld,ParamPath,PricePathSizeVec,ParamPathSizeVec,PricePathNames,ParamPathNames,simoptions.setup_semiexo.n_d1,simoptions.setup_semiexo.n_d2,n_a,simoptions.n_semiz,n_z,n_e,N_j,N_z,N_e,simoptions.setup_semiexo.d1_gridvals,simoptions.setup_semiexo.d2_gridvals,a_grid,z_gridvals_J,semiz_gridvals_J,e_gridvals_J,pi_z_J,pi_semiz_J,pi_e_J_vf,ReturnFn,DiscountFactorParamNames, ReturnFnParamNames, transpathoptions,vfoptions);
+        [VPath,PolicyIndexesPath,aprimeReferencePath,lsdiag]=TransitionPath_FHorz_substeps_Step1_ValueFnIter_SemiExo(T,PolicyIndexesPath,aprimeReferencePath,V_final,Parameters,PricePathOld,ParamPath,PricePathSizeVec,ParamPathSizeVec,PricePathNames,ParamPathNames,simoptions.setup_semiexo.n_d1,simoptions.setup_semiexo.n_d2,n_a,simoptions.n_semiz,n_z,n_e,N_j,N_z,N_e,simoptions.setup_semiexo.d1_gridvals,simoptions.setup_semiexo.d2_gridvals,a_grid,z_gridvals_J,semiz_gridvals_J,e_gridvals_J,pi_z_J,pi_semiz_J,pi_e_J_vf,ReturnFn,DiscountFactorParamNames, ReturnFnParamNames, transpathoptions,vfoptions,tminus1priceNames,tminus1paramNames,tplus1priceNames,transpathoptions.tplus1paramNames);
     end
 end
 
@@ -83,6 +95,15 @@ PricePath_Step2=PricePathOld;
 ParamPath_Step2=ParamPath;
 
 %% Iterate forward over t: iterate agent dist, calculate aggvars, evaluate general eqm
+% transpathoptions.tplus1paramNamesGE (internal, set by TransitionPath_Case1_FHorz): the ParamPath parameters whose _tplus1 the
+% FnsToEvaluate, GeneralEqmEqns or intermediateEqns use. The other callers of this command may not set it.
+if ~isfield(transpathoptions,'tplus1paramNamesGE')
+    transpathoptions.tplus1paramNamesGE={};
+end
+tplus1paramGEkk=zeros(1,length(transpathoptions.tplus1paramNamesGE)); % where each is in ParamPathNames
+for pp=1:length(transpathoptions.tplus1paramNamesGE)
+    tplus1paramGEkk(pp)=find(strcmp(ParamPathNames,transpathoptions.tplus1paramNamesGE{pp}));
+end
 % Call AgentDist the current periods distn and AgentDistnext the next periods distn which we must calculate
 AgentDist=AgentDist_initial;
 
@@ -151,6 +172,11 @@ for tt=1:T-1
             kk=tplus1pricePathkk(pp);
             Parameters.([tplus1priceNames{pp},'_tplus1'])=PricePathOld(tt+1,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk)); % Make is so that the time t+1 variables can be used
         end
+    end
+    % Get t+1 ParamPath (only the names the FnsToEvaluate, GeneralEqmEqns and intermediateEqns use)
+    for pp=1:length(tplus1paramGEkk)
+        kk=tplus1paramGEkk(pp);
+        Parameters.([ParamPathNames{kk},'_tplus1'])=ParamPath(tt+1,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
     end
 
     %% Get the current optimal policy, and iterate the agent dist
@@ -244,10 +270,18 @@ for tt=1:T-1
             z_gridvals_J_CMS=transpathoptions.CustomModelStatsInputs.z_gridvals_J;
             pi_z_J_CMS=transpathoptions.CustomModelStatsInputs.pi_z_J;
         end
-        CustomStats=transpathoptions.CustomModelStats(V_tt,Policy_tt,AgentDist_tt,Parameters,transpathoptions.CustomModelStatsInputs.FnsToEvaluate,transpathoptions.CustomModelStatsInputs.n_d,transpathoptions.CustomModelStatsInputs.n_a,transpathoptions.CustomModelStatsInputs.n_z,N_j,transpathoptions.CustomModelStatsInputs.d_grid,transpathoptions.CustomModelStatsInputs.a_grid,z_gridvals_J_CMS,pi_z_J_CMS,transpathoptions,transpathoptions.CustomModelStatsInputs.vfoptions,transpathoptions.CustomModelStatsInputs.simoptions);
-        customstatnames=fieldnames(CustomStats);
-        for pp=1:length(customstatnames)
-            Parameters.(customstatnames{pp})=CustomStats.(customstatnames{pp});
+        if transpathoptions.CustomModelStatsStore==0
+            CustomStats=transpathoptions.CustomModelStats(V_tt,Policy_tt,AgentDist_tt,Parameters,transpathoptions.CustomModelStatsInputs.FnsToEvaluate,transpathoptions.CustomModelStatsInputs.n_d,transpathoptions.CustomModelStatsInputs.n_a,transpathoptions.CustomModelStatsInputs.n_z,N_j,transpathoptions.CustomModelStatsInputs.d_grid,transpathoptions.CustomModelStatsInputs.a_grid,z_gridvals_J_CMS,pi_z_J_CMS,transpathoptions,transpathoptions.CustomModelStatsInputs.vfoptions,transpathoptions.CustomModelStatsInputs.simoptions);
+            customstatnames=fieldnames(CustomStats);
+            for pp=1:length(customstatnames)
+                Parameters.(customstatnames{pp})=CustomStats.(customstatnames{pp});
+            end
+        else % keep them, for TransitionPath_FHorz_PType_singlepathiter
+            CustomModelStatsStore(tt).V=V_tt;
+            CustomModelStatsStore(tt).Policy=Policy_tt;
+            CustomModelStatsStore(tt).AgentDist=AgentDist_tt;
+            CustomModelStatsStore(tt).z_gridvals_J=z_gridvals_J_CMS;
+            CustomModelStatsStore(tt).pi_z_J=pi_z_J_CMS;
         end
     end
 

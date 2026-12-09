@@ -1,4 +1,4 @@
-function [RealizedPricePath, RealizedParamPath, PricePath, multirevealsummary]=MultipleRevealTransitionPath_Case1_FHorz_PType(PricePathShaper, ParamPath, T, StationaryDist_initial, jequaloneDist, n_d, n_a, n_z, N_j, Names_i, pi_z, d_grid,a_grid,z_grid, ReturnFn, FnsToEvaluate, GeneralEqmEqns, GeneralEqmEqns_Transition, Parameters, DiscountFactorParamNames, AgeWeightsParamNames, PTypeDistParamNames, transpathoptions, simoptions_path, vfoptions_path, heteroagentoptions, simoptions_finaleqm, vfoptions_finaleqm)
+function [RealizedPricePath, RealizedParamPath, PricePath, multirevealsummary]=MultipleRevealTransitionPath_FHorz_PType(PricePathShaper, ParamPath, T, StationaryDist_initial, jequaloneDist, n_d, n_a, n_z, N_j, Names_i, pi_z, d_grid,a_grid,z_grid, ReturnFn, FnsToEvaluate, GeneralEqmEqns, GeneralEqmEqns_Transition, Parameters, DiscountFactorParamNames, AgeWeightsParamNames, PTypeDistParamNames, transpathoptions, simoptions_path, vfoptions_path, heteroagentoptions, simoptions_finaleqm, vfoptions_finaleqm)
 
 % This is essentially going to call each of HeteroAgentStationaryEqm_Case1_FHorz_PType and TransitionPath_Case1_FHorz_PType repeatedly
 % It is mostly just handling a large amount of for loops for you.
@@ -49,6 +49,14 @@ elseif length(transpathoptions.usepreviouspathshapeasinitialguess)~=(nReveals)
 end
 if transpathoptions.usepreviouspathshapeasinitialguess(1)~=0
     error('transpathoptions.usepreviouspathshapeasinitialguess(1), must be equal to zero (cannot reuse previous path shape when it is the first path)')
+end
+% transpathoptions.initialvalues (for _tminus1) are the period 0 values for the first reveal; each later reveal gets
+% the values from the period before it starts, taken from the previous reveal's paths of prices, ParamPath and AggVars.
+% The path of CustomModelStats is not output by TransitionPath_Case1_FHorz_PType, so these cannot be carried across reveals.
+if isfield(transpathoptions,'initialvalues') && isfield(transpathoptions,'CustomModelStatsNames')
+    if any(isfield(transpathoptions.initialvalues,transpathoptions.CustomModelStatsNames))
+        error('Multiple reveal transition paths: cannot use _tminus1 of a CustomModelStats (in transpathoptions.CustomModelStatsNames), as these cannot be carried across reveals')
+    end
 end
 
 %% How many parameters are in ParamPath for a given reveal
@@ -301,6 +309,15 @@ GEPriceParamNames=PricesOnPathNames;
 % Get the t0001 p_eqm_initial by just using whatever is in the Parameters
 for pp=1:nPricesOnPath
     p_eqm_initial.(PricesOnPathNames{pp})=Parameters.(PricesOnPathNames{pp}); % Even if they depend on ptype this is still correct
+    % As a column (each ptype's, if a structure), so a price that depends on age, N_j-by-1, times the 1-by-T PricePathShaper is N_j-by-T
+    if isstruct(p_eqm_initial.(PricesOnPathNames{pp}))
+        tempnames=fieldnames(p_eqm_initial.(PricesOnPathNames{pp}));
+        for ii=1:length(tempnames)
+            p_eqm_initial.(PricesOnPathNames{pp}).(tempnames{ii})=reshape(p_eqm_initial.(PricesOnPathNames{pp}).(tempnames{ii}),[],1);
+        end
+    else
+        p_eqm_initial.(PricesOnPathNames{pp})=reshape(p_eqm_initial.(PricesOnPathNames{pp}),[],1);
+    end
 end
 
 
@@ -461,12 +478,73 @@ for rr=1:nReveals
                 for ii=1:N_i
                     if PricesOnPath_ptypedependence(pp,ii)==1
                         temp_pp=PricePath_rr.(PricesOnPathNames{pp}).(Names_i{ii});
-                        p_eqm_initial.(PricesOnPathNames{pp}).(Names_i{ii})=temp_pp(durationofreveal(rr));
+                        p_eqm_initial.(PricesOnPathNames{pp}).(Names_i{ii})=temp_pp(:,durationofreveal(rr)); % something-by-T, so a column for a price that depends on age
                     end
                 end
             else
                 temp_pp=PricePath_rr.(PricesOnPathNames{pp});
-                p_eqm_initial.(PricesOnPathNames{pp})=temp_pp(durationofreveal(rr));
+                p_eqm_initial.(PricesOnPathNames{pp})=temp_pp(:,durationofreveal(rr)); % something-by-T, so a column for a price that depends on age
+            end
+        end
+
+        % and update transpathoptions.initialvalues (for _tminus1) for use in the next transition (as in MultipleRevealTransitionPath_FHorz)
+        % The next reveal starts in period durationofreveal(rr) of the current path, so its period 0 is period durationofreveal(rr)-1
+        % An initial value that depends on ptype (a structure with a field per ptype) is carried over for each ptype
+        if isfield(transpathoptions,'initialvalues')
+            InitialValuesNames=fieldnames(transpathoptions.initialvalues);
+            for vv=1:length(InitialValuesNames)
+                if isfield(PricePath_rr,InitialValuesNames{vv})
+                    temp_vv=PricePath_rr.(InitialValuesNames{vv}); % something-by-T, or a structure of these by ptype
+                    if isstruct(temp_vv)
+                        transpathoptions.initialvalues.(InitialValuesNames{vv})=struct(); % (it may have been a vector of length N_i, the structure form works for every shape)
+                        for ii=1:N_i
+                            if isfield(temp_vv,Names_i{ii})
+                                temp_ii=temp_vv.(Names_i{ii});
+                                transpathoptions.initialvalues.(InitialValuesNames{vv}).(Names_i{ii})=temp_ii(:,durationofreveal(rr)-1);
+                            end
+                        end
+                    else
+                        transpathoptions.initialvalues.(InitialValuesNames{vv})=temp_vv(:,durationofreveal(rr)-1);
+                    end
+                elseif isfield(ParamPath_rr,InitialValuesNames{vv})
+                    temp_vv=ParamPath_rr.(InitialValuesNames{vv}); % something-by-T, or a structure of these by ptype
+                    initialvalue_prev=transpathoptions.initialvalues.(InitialValuesNames{vv});
+                    if isstruct(temp_vv)
+                        transpathoptions.initialvalues.(InitialValuesNames{vv})=struct(); % (it may have been a vector of length N_i, the structure form works for every shape)
+                        for ii=1:N_i
+                            if isfield(temp_vv,Names_i{ii})
+                                temp_ii=temp_vv.(Names_i{ii});
+                                if size(temp_ii,2)~=T
+                                    temp_ii=temp_ii'; % make it something-by-T
+                                end
+                                transpathoptions.initialvalues.(InitialValuesNames{vv}).(Names_i{ii})=temp_ii(:,durationofreveal(rr)-1);
+                            else % this parameter is not on the path for this ptype, so it keeps its initial value
+                                if isstruct(initialvalue_prev)
+                                    transpathoptions.initialvalues.(InitialValuesNames{vv}).(Names_i{ii})=initialvalue_prev.(Names_i{ii});
+                                elseif numel(initialvalue_prev)==N_i && N_i>1
+                                    transpathoptions.initialvalues.(InitialValuesNames{vv}).(Names_i{ii})=initialvalue_prev(ii);
+                                else
+                                    transpathoptions.initialvalues.(InitialValuesNames{vv}).(Names_i{ii})=initialvalue_prev;
+                                end
+                            end
+                        end
+                    else
+                        if size(temp_vv,2)~=T
+                            temp_vv=temp_vv'; % make it something-by-T
+                        end
+                        transpathoptions.initialvalues.(InitialValuesNames{vv})=temp_vv(:,durationofreveal(rr)-1);
+                    end
+                elseif isfield(AggVarsPath_rr,InitialValuesNames{vv})
+                    if isstruct(transpathoptions.initialvalues.(InitialValuesNames{vv})) % the aggregate variable conditional on ptype
+                        for ii=1:N_i
+                            temp_ii=AggVarsPath_rr.(InitialValuesNames{vv}).(Names_i{ii}).Mean; % 1-by-T
+                            transpathoptions.initialvalues.(InitialValuesNames{vv}).(Names_i{ii})=temp_ii(durationofreveal(rr)-1);
+                        end
+                    else % pooled across ptypes
+                        temp_vv=AggVarsPath_rr.(InitialValuesNames{vv}).Mean; % 1-by-T
+                        transpathoptions.initialvalues.(InitialValuesNames{vv})=temp_vv(durationofreveal(rr)-1);
+                    end
+                end
             end
         end
     end
@@ -478,23 +556,17 @@ end
 % (I deliberately did not put this inside the same for loop so that it is easier to see how they are constructed)
 % These will all be T periods from the final reveal period (including that period)
 historylength=revealperiods(rr)+T-1;
+% TransitionPath_Case1_FHorz_PType returns each price as something-by-T (1-by-T for a scalar price, N_j-by-T for one
+% that depends on age), a structure of these if it depends on ptype
 for pp=1:nPricesOnPath
     if any(PricesOnPath_ptypedependence(pp,:)==1) % depends on ptype
         for ii=1:N_i
             if PricesOnPath_ptypedependence(pp,ii)==1
-                if all(size(PricePath_rr.(PricesOnPathNames{pp}).(Names_i{ii}))==1)
-                    RealizedPricePath.(PricesOnPathNames{pp}).(Names_i{ii})=zeros(1,historylength);
-                else
-                    RealizedPricePath.(PricesOnPathNames{pp}).(Names_i{ii})=zeros(size(PricePath_rr.(PricesOnPathNames{pp}).(Names_i{ii}),2),historylength);
-                end
+                RealizedPricePath.(PricesOnPathNames{pp}).(Names_i{ii})=zeros(size(PricePath_rr.(PricesOnPathNames{pp}).(Names_i{ii}),1),historylength);
             end
         end
     else
-        if all(size(PricePath_rr.(PricesOnPathNames{pp}))==1)
-            RealizedPricePath.(PricesOnPathNames{pp})=zeros(1,historylength);
-        else
-            RealizedPricePath.(PricesOnPathNames{pp})=zeros(size(PricePath_rr.(PricesOnPathNames{pp}),2),historylength);
-        end
+        RealizedPricePath.(PricesOnPathNames{pp})=zeros(size(PricePath_rr.(PricesOnPathNames{pp}),1),historylength);
     end
 end
 for pp=1:nParamsOnPath
@@ -549,22 +621,14 @@ for rr=1:nReveals
                 if PricesOnPath_ptypedependence(pp,ii)==1
                     temp=RealizedPricePath.(PricesOnPathNames{pp}).(Names_i{ii});
                     temp2=PricePath.(revealperiodnames{rr}).(PricesOnPathNames{pp}).(Names_i{ii});
-                    if any(size(temp2)==1)
-                        temp(revealperiods(rr):revealperiods(rr+1)-1)=temp2(1:durationofreveal2(rr));
-                    else
-                        temp(revealperiods(rr):revealperiods(rr+1)-1)=temp2(:,1:durationofreveal2(rr));
-                    end
+                    temp(:,revealperiods(rr):revealperiods(rr+1)-1)=temp2(:,1:durationofreveal2(rr)); % something-by-T
                     RealizedPricePath.(PricesOnPathNames{pp}).(Names_i{ii})=temp;
                 end
             end
         else
             temp=RealizedPricePath.(PricesOnPathNames{pp});
             temp2=PricePath.(revealperiodnames{rr}).(PricesOnPathNames{pp});
-            if any(size(temp2)==1)
-                temp(revealperiods(rr):revealperiods(rr+1)-1)=temp2(1:durationofreveal2(rr));
-            else
-                temp(revealperiods(rr):revealperiods(rr+1)-1)=temp2(:,1:durationofreveal2(rr));
-            end
+            temp(:,revealperiods(rr):revealperiods(rr+1)-1)=temp2(:,1:durationofreveal2(rr)); % something-by-T
             RealizedPricePath.(PricesOnPathNames{pp})=temp;
         end
     end

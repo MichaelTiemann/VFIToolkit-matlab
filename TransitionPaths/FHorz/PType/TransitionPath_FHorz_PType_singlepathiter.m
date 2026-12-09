@@ -8,7 +8,8 @@ function [GEcondnPath,AggVarsPooledPath,AggVarsFullPath]=TransitionPath_FHorz_PT
 %
 % Output sizes:
 %   GEcondnPath       is (T-1)-by-nGeneralEqmEqns_acrossptypes (a general eqm condition that depends on
-%                     ptype, transpathoptions.GEptype, has N_i consecutive columns, one per ptype)
+%                     ptype, transpathoptions.GEptype, has N_i consecutive columns, one per ptype, and one that
+%                     depends on age, transpathoptions.GE_by_age, N_j, or N_j in each of its N_i blocks if both)
 %   AggVarsPooledPath is (T-1)-by-numFnsToEvaluate
 %   AggVarsFullPath   is (T-1)-by-numFnsToEvaluate-by-N_i, the aggregate variables conditional on ptype
 %                     (zero where a FnsToEvaluate is not relevant to that ptype)
@@ -32,8 +33,9 @@ for ii=1:N_i
     PricePathOld_ii=PricePathOld(:,PTypeStructure.(iistr).RelevantPricePath);
 
     % No general eqm conditions (empty GeneralEqmEqnsCell), and no _tminus1 of the aggregate variables:
-    % both need the aggregates of every ptype, so are done below.
-    [~,AggVarsPath_ii]=TransitionPath_FHorz_singlepathiter(PricePathOld_ii, PricePathNames, PricePathSizeVec_ii, PTypeStructure.(iistr).ParamPath, PTypeStructure.(iistr).ParamPathNames, PTypeStructure.(iistr).ParamPathSizeVec, T, PTypeStructure.(iistr).V_final, PTypeStructure.(iistr).AgentDist_initial, PTypeStructure.(iistr).jequalOneDist, ...
+    % both need the aggregates of every ptype, so are done below. Likewise CustomModelStats, so with it each
+    % ptype keeps its V, Policy and AgentDist of each period (CustomModelStatsStore_ii), and it is called below.
+    [~,AggVarsPath_ii,~,~,~,~,CustomModelStatsStore_ii]=TransitionPath_FHorz_singlepathiter(PricePathOld_ii, PricePathNames, PricePathSizeVec_ii, PTypeStructure.(iistr).ParamPath, PTypeStructure.(iistr).ParamPathNames, PTypeStructure.(iistr).ParamPathSizeVec, T, PTypeStructure.(iistr).V_final, PTypeStructure.(iistr).AgentDist_initial, PTypeStructure.(iistr).jequalOneDist, ...
         PTypeStructure.(iistr).n_d,PTypeStructure.(iistr).n_a,PTypeStructure.(iistr).n_z,PTypeStructure.(iistr).n_e,PTypeStructure.(iistr).N_j, PTypeStructure.(iistr).N_d,PTypeStructure.(iistr).N_a,PTypeStructure.(iistr).N_semiz,PTypeStructure.(iistr).N_z,PTypeStructure.(iistr).N_e, ...
         PTypeStructure.(iistr).l_d,PTypeStructure.(iistr).l_aprime,PTypeStructure.(iistr).l_a,PTypeStructure.(iistr).l_semiz,PTypeStructure.(iistr).l_z,PTypeStructure.(iistr).l_e, ...
         PTypeStructure.(iistr).d_gridvals, PTypeStructure.(iistr).aprime_gridvals,PTypeStructure.(iistr).a_gridvals,PTypeStructure.(iistr).a_grid,PTypeStructure.(iistr).semiz_gridvals_J,PTypeStructure.(iistr).z_gridvals_J,PTypeStructure.(iistr).e_gridvals_J,PTypeStructure.(iistr).semizze_gridvals_J_fastOLG, ...
@@ -48,6 +50,9 @@ for ii=1:N_i
             AggVarsFullPath(:,kk,ii)=AggVarsPath_ii(:,PTypeStructure.(iistr).WhichFnsForCurrentPType(kk));
         end
     end
+    if transpathoptions.useCustomModelStats==1
+        CustomModelStatsStore.(iistr)=CustomModelStatsStore_ii;
+    end
 end
 
 %% Pool the aggregate variables across ptypes
@@ -58,7 +63,10 @@ AggVarsPooledPath=sum(AggVarsFullPath.*reshape(PTypeStructure.ptweights_T(:,1:T-
 
 
 %% Evaluate the general eqm conditions, period by period
-GEcondnPath=zeros(T-1,sum(transpathoptions.GEptype==0)+N_i*sum(transpathoptions.GEptype==1),'gpuArray');
+% Each eqn is (GEptype?N_i:1)*(GE_by_age?N_j:1) columns, in eqn order, ptype the outer index (everything that depends
+% on age has the same N_j for every ptype, TransitionPath_Case1_FHorz_PType checks this)
+N_j=PTypeStructure.(Names_i{1}).N_j;
+GEcondnPath=zeros(T-1,sum((1+(N_i-1)*(transpathoptions.GEptype==1)).*(1+(N_j-1)*(transpathoptions.GE_by_age==1))),'gpuArray');
 
 % Parameters holds the values common to all ptypes, Parameters_ii.(iistr) those of ptype iistr (for the
 % general eqm conditions that are evaluated conditional on ptype, transpathoptions.GEptype)
@@ -125,6 +133,11 @@ if use_tminus1AggVars==1
     end
 end
 
+% transpathoptions.tplus1paramNamesGE (internal, set by TransitionPath_Case1_FHorz_PType): the ParamPath parameters whose
+% _tplus1 the GeneralEqmEqns or intermediateEqns use
+if ~isfield(transpathoptions,'tplus1paramNamesGE')
+    transpathoptions.tplus1paramNamesGE={};
+end
 for tt=1:T-1
 
     % Get t-1 PricePath, ParamPath and AggVars before we update them
@@ -214,6 +227,58 @@ for tt=1:T-1
             end
         end
     end
+    % Get t+1 ParamPath (only the names the GeneralEqmEqns and intermediateEqns use): Parameters the parameters common to
+    % all ptypes, Parameters_ii each ptype's own
+    for pp=1:length(transpathoptions.tplus1paramNamesGE)
+        kk=find(strcmp(ParamPathNames,transpathoptions.tplus1paramNamesGE{pp}));
+        if ~isempty(kk)
+            Parameters.([ParamPathNames{kk},'_tplus1'])=ParamPath(tt+1,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+        end
+        for ii=1:N_i
+            iistr=Names_i{ii};
+            kk=find(strcmp(PTypeStructure.(iistr).ParamPathNames,transpathoptions.tplus1paramNamesGE{pp}));
+            if ~isempty(kk)
+                Parameters_ii.(iistr).([PTypeStructure.(iistr).ParamPathNames{kk},'_tplus1'])=PTypeStructure.(iistr).ParamPath(tt+1,PTypeStructure.(iistr).ParamPathSizeVec(1,kk):PTypeStructure.(iistr).ParamPathSizeVec(2,kk));
+            end
+        end
+    end
+
+    %% Custom Model Stats
+    % As heteroagentoptions.CustomModelStats in stationary general eqm with permanent types: this period's V, Policy and
+    % AgentDist, structures with a field per ptype (each kept by that ptype's single path iteration, in the standard
+    % shapes, AgentDist including the age weights), and AgentDist.ptweights this period's ptype weights. Every field of
+    % the output is put into Parameters and the parameters of every ptype, for the intermediateEqns and GeneralEqmEqns
+    % (and, if listed in transpathoptions.CustomModelStatsNames, for _tminus1 next period).
+    if transpathoptions.useCustomModelStats==1
+        V_CMS=struct();
+        Policy_CMS=struct();
+        AgentDist_CMS=struct();
+        z_gridvals_J_CMS=struct();
+        pi_z_J_CMS=struct();
+        for ii=1:N_i
+            iistr=Names_i{ii};
+            V_CMS.(iistr)=CustomModelStatsStore.(iistr)(tt).V;
+            Policy_CMS.(iistr)=CustomModelStatsStore.(iistr)(tt).Policy;
+            AgentDist_CMS.(iistr)=CustomModelStatsStore.(iistr)(tt).AgentDist;
+            z_gridvals_J_CMS.(iistr)=CustomModelStatsStore.(iistr)(tt).z_gridvals_J;
+            pi_z_J_CMS.(iistr)=CustomModelStatsStore.(iistr)(tt).pi_z_J;
+        end
+        AgentDist_CMS.ptweights=PTypeStructure.ptweights_T(:,tt);
+        % z: CustomModelStats_usergrids=0 gives this period's internal joint-grid forms of each ptype (as kept by its
+        % single path iteration), =1 gives exactly the z_grid and pi_z the user input
+        if transpathoptions.CustomModelStats_usergrids==1
+            z_gridvals_J_CMS=transpathoptions.CustomModelStatsInputs.z_grid;
+            pi_z_J_CMS=transpathoptions.CustomModelStatsInputs.pi_z;
+        end
+        CustomStats=transpathoptions.CustomModelStats(V_CMS,Policy_CMS,AgentDist_CMS,Parameters,transpathoptions.CustomModelStatsInputs.FnsToEvaluate,transpathoptions.CustomModelStatsInputs.n_d,transpathoptions.CustomModelStatsInputs.n_a,transpathoptions.CustomModelStatsInputs.n_z,transpathoptions.CustomModelStatsInputs.N_j,Names_i,transpathoptions.CustomModelStatsInputs.d_grid,transpathoptions.CustomModelStatsInputs.a_grid,z_gridvals_J_CMS,pi_z_J_CMS,transpathoptions,transpathoptions.CustomModelStatsInputs.vfoptions,transpathoptions.CustomModelStatsInputs.simoptions);
+        customstatnames=fieldnames(CustomStats);
+        for pp=1:length(customstatnames)
+            Parameters.(customstatnames{pp})=CustomStats.(customstatnames{pp});
+            for ii=1:N_i
+                Parameters_ii.(Names_i{ii}).(customstatnames{pp})=CustomStats.(customstatnames{pp});
+            end
+        end
+    end
 
     % intermediateEqns: these have not been implemented in a manner that allows them to depend on per-ptype parameters, nor that lets them take different values for each ptype [NOTE: SHOULD be improved to allow this]
     if transpathoptions.useintermediateEqns==1
@@ -228,17 +293,37 @@ for tt=1:T-1
     end
 
     %% General Eqm Eqns
-    % Evaluated once, or once per ptype if the condition depends on ptype (transpathoptions.GEptype)
+    % Evaluated once, or once per ptype if the condition depends on ptype (transpathoptions.GEptype). One that depends
+    % on age (transpathoptions.GE_by_age) has every input passed whole, as a row (so a column age-dependent parameter
+    % and a row price cannot silently broadcast to N_j-by-N_j), and returns N_j conditions.
     gg_c=0;
     for gg=1:length(GeneralEqmEqnsCell)
         if transpathoptions.GEptype(gg)==0
-            gg_c=gg_c+1;
-            % Note: _v3 rather than _v3g, so on CPU rather than GPU
-            GEcondnPath(tt,gg_c)=GeneralEqmConditions_Case1_v3(GeneralEqmEqnsCell{gg}, GeneralEqmEqnParamNames(gg).Names, Parameters);
+            if transpathoptions.GE_by_age(gg)==0
+                gg_c=gg_c+1;
+                % Note: _v3 rather than _v3g, so on CPU rather than GPU
+                GEcondnPath(tt,gg_c)=GeneralEqmConditions_Case1_v3(GeneralEqmEqnsCell{gg}, GeneralEqmEqnParamNames(gg).Names, Parameters);
+            else
+                GEageParamsCell=cell(length(GeneralEqmEqnParamNames(gg).Names),1);
+                for pp=1:length(GeneralEqmEqnParamNames(gg).Names)
+                    GEageParamsCell{pp}=reshape(gather(Parameters.(GeneralEqmEqnParamNames(gg).Names{pp})),1,[]);
+                end
+                GEcondnPath(tt,gg_c+1:gg_c+N_j)=reshape(GeneralEqmEqnsCell{gg}(GEageParamsCell{:}),1,N_j);
+                gg_c=gg_c+N_j;
+            end
         else
             for ii=1:N_i
-                gg_c=gg_c+1;
-                GEcondnPath(tt,gg_c)=GeneralEqmConditions_Case1_v3(GeneralEqmEqnsCell{gg}, GeneralEqmEqnParamNames(gg).Names, Parameters_ii.(Names_i{ii}));
+                if transpathoptions.GE_by_age(gg)==0
+                    gg_c=gg_c+1;
+                    GEcondnPath(tt,gg_c)=GeneralEqmConditions_Case1_v3(GeneralEqmEqnsCell{gg}, GeneralEqmEqnParamNames(gg).Names, Parameters_ii.(Names_i{ii}));
+                else
+                    GEageParamsCell=cell(length(GeneralEqmEqnParamNames(gg).Names),1);
+                    for pp=1:length(GeneralEqmEqnParamNames(gg).Names)
+                        GEageParamsCell{pp}=reshape(gather(Parameters_ii.(Names_i{ii}).(GeneralEqmEqnParamNames(gg).Names{pp})),1,[]);
+                    end
+                    GEcondnPath(tt,gg_c+1:gg_c+N_j)=reshape(GeneralEqmEqnsCell{gg}(GEageParamsCell{:}),1,N_j);
+                    gg_c=gg_c+N_j;
+                end
             end
         end
     end

@@ -70,9 +70,11 @@ if vfoptions.EVpre==0
     EV(aprimeProbs==1)=Vlower(aprimeProbs==1);
     % Already applied the probabilities from interpolating onto grid
 
-    EV=EV.*shiftdim(pi_z_J,-2);
-    EV(isnan(EV))=0; %multiplications of -Inf with 0 gives NaN, this replaces them with zeros (as the zeros come from the transition probabilities)
-    EV=reshape(sum(EV,4),[N_d2*N_a1,N_a2,N_j,N_z]); % (aprime,1,j,z), 2nd dim will be autofilled with a
+    EVinf=(EV==-Inf);
+    EV(EVinf)=-1e250; % stop -Inf*0 -> NaN inside the product
+    EV=pagemtimes(permute(reshape(EV,[N_d2*N_a1*N_a2,N_j,N_z]),[1,3,2]),permute(pi_z_J,[2,3,1])); % one matmul per age: (rows,z,j)
+    EV(pagemtimes(permute(reshape(cast(EVinf,'like',EV),[N_d2*N_a1*N_a2,N_j,N_z]),[1,3,2]),cast(permute(pi_z_J,[2,3,1])>0,'like',EV))>0)=-Inf; % exact -Inf restoration
+    EV=reshape(permute(EV,[1,3,2]),[N_d2*N_a1,N_a2,N_j,N_z]); % (aprime,1,j,z), 2nd dim will be autofilled with a
 elseif vfoptions.EVpre==1
     % This is used for 'Matched Expecations Path'
     % EVpre==1 is the Matched Expectations Path: the age axis is time along the path and the caller supplies the pi arrays with all N_j slices genuine (the final slice is the transition into the continuing future), so nothing is appended to them
@@ -105,10 +107,10 @@ elseif vfoptions.EVpre==1
 end
 
 DiscountedEV=DiscountFactorParamsVec.*reshape(EV,[N_d2,N_a1,1,N_a2,N_j,N_z]);
-% Interpolate EV over a1prime_grid
-DiscountedEVinterp=permute(interp1(a1_gridvals,permute(DiscountedEV,[2,1,3,4,5,6]),a1prime_grid),[2,1,3,4,5,6]);   % [N_d2,N_a1prime,1,N_a2,N_j,N_z]
 
 if vfoptions.lowmemory==0
+    % Interpolate EV over a1prime_grid
+    DiscountedEVinterp=permute(interp1(a1_gridvals,permute(DiscountedEV,[2,1,3,4,5,6]),a1prime_grid),[2,1,3,4,5,6]);   % [N_d2,N_a1prime,1,N_a2,N_j,N_z]
     ReturnMatrix=CreateReturnFnMatrix_fastOLG_ExpAsset_Disc_e(ReturnFn, 0, n_d2, n_a1, n_a1,n_a2, n_z,n_e,N_j, d2_gridvals, a1_gridvals, a1_gridvals, a2_grid, z_gridvals_J,e_gridvals_J, ReturnFnParamsAgeMatrix,1,0); % Level=1, Refine=0
     % fastOLG: ReturnMatrix is [N_d2,N_a1prime,N_a1,N_a2,N_j,N_z,N_e]
 
@@ -144,6 +146,8 @@ if vfoptions.lowmemory==0
     Policy3(4,:,:,:,:)=shiftdim(2 + (inLowerStrict & isInfLower) - (inUpperStrict & isInfUpper),-1);
 
 elseif vfoptions.lowmemory==1
+    % Interpolate EV over a1prime_grid
+    DiscountedEVinterp=permute(interp1(a1_gridvals,permute(DiscountedEV,[2,1,3,4,5,6]),a1prime_grid),[2,1,3,4,5,6]);   % [N_d2,N_a1prime,1,N_a2,N_j,N_z]
     V=zeros(N_a,N_j,N_z,N_e,'gpuArray');
     special_n_e=ones(1,length(n_e),'gpuArray');
 
@@ -190,7 +194,7 @@ elseif vfoptions.lowmemory==2
     for z_c=1:N_z
         z_val=z_gridvals_J(1,1,1,1,:,z_c,:);
         DiscountedEV_z=DiscountedEV(:,:,:,:,:,z_c);
-        DiscountedEVinterp_z=DiscountedEVinterp(:,:,:,:,:,z_c);
+        DiscountedEVinterp_z=permute(interp1(a1_gridvals,permute(DiscountedEV(:,:,:,:,:,z_c),[2,1,3,4,5,6]),a1prime_grid(:)),[2,1,3,4,5,6]); % interpolate this shock only (lowmemory never holds every shock at once)
 
         for e_c=1:N_e
             e_val=e_gridvals_J(1,1,1,1,1,:,e_c,:);

@@ -501,6 +501,16 @@ for ii=1:PTypeStructure.N_i
     %% Implement new way of handling ReturnFn inputs
     ReturnFnParamNames=ReturnFnParamNamesFn(PTypeStructure.(iistr).ReturnFn,PTypeStructure.(iistr).n_d,PTypeStructure.(iistr).n_a,PTypeStructure.(iistr).n_z,PTypeStructure.(iistr).N_j,PTypeStructure.(iistr).vfoptions,Parameters);
     PTypeStructure.(iistr).ReturnFnParamNames=ReturnFnParamNames;
+    % _tminus1/_tplus1 of a price or ParamPath parameter in the ReturnFn or discount factor is not yet implemented for MixHorz
+    % (its value fn steps are not given the names, so they would be read as fixed parameters)
+    VFnLagNames=[ReturnFnParamNames(:); PTypeStructure.(iistr).DiscountFactorParamNames(:)];
+    for pp=1:length(VFnLagNames)
+        if length(VFnLagNames{pp})>8 && strcmp(VFnLagNames{pp}(end-7:end),'_tminus1') && any(strcmp(VFnLagNames{pp}(1:end-8),[PricePathNames(:);ParamPathNames(:)]))
+            error('The ReturnFn or discount factor of permanent type %s uses %s, but _tminus1/_tplus1 in the ReturnFn or discount factor is not yet implemented for MixHorz transition paths',iistr,VFnLagNames{pp})
+        elseif length(VFnLagNames{pp})>7 && strcmp(VFnLagNames{pp}(end-6:end),'_tplus1') && any(strcmp(VFnLagNames{pp}(1:end-7),[PricePathNames(:);ParamPathNames(:)]))
+            error('The ReturnFn or discount factor of permanent type %s uses %s, but _tminus1/_tplus1 in the ReturnFn or discount factor is not yet implemented for MixHorz transition paths',iistr,VFnLagNames{pp})
+        end
+    end
 
 
     %% Figure out which functions are actually relevant to the present PType. And then change to FnsToEvaluate as cell so that it is not being recomputed all the time
@@ -573,11 +583,15 @@ for ii=1:PTypeStructure.N_i
     end
 
     %% Organise V_final and AgentDist_initial
+    % The sizes of this ptype (the code below was written with them as plain variables)
+    N_a=PTypeStructure.(iistr).N_a;
+    N_z=PTypeStructure.(iistr).N_z;
+    N_e=PTypeStructure.(iistr).N_e;
     % Reshape V_final
     N_j_temp=PTypeStructure.(iistr).N_j;
     if ~isfinite(N_j_temp)
         % If no z, then N_z=1 here
-        V_final.(iistr)=reshape(V_final.(iistr),[N_a,N_z]);
+        V_final.(iistr)=reshape(V_final.(iistr),[N_a,max(N_z,1)]);
     else
         if N_z==0
             if N_e==0
@@ -656,7 +670,7 @@ for ii=1:PTypeStructure.N_i
             if all(size(AgeWeights_ii)==[N_j_temp,1])
                 % Does not depend on transition path period
                 PTypeStructure.(iistr).AgeWeights_T=gather(AgeWeights_ii.*ones(1,T));
-            elseif all(size(AgeWeights)==[1,N_j_temp])
+            elseif all(size(AgeWeights_ii)==[1,N_j_temp])
                 % Does not depend on transition path period
                 PTypeStructure.(iistr).AgeWeights_T=gather(AgeWeights_ii'.*ones(1,T));
             else
@@ -719,7 +733,11 @@ for ii=1:PTypeStructure.N_i
 
         % Check ParamPath to see if the AgeWeights vary over the transition
         % (and overwrite PTypeStructure.(iistr).AgeWeights_T if it does)
-        temp=strcmp(ParamPathNames,AgeWeightsParamNames.(iistr){1});
+        if isstruct(AgeWeightsParamNames)
+            temp=strcmp(ParamPathNames,AgeWeightsParamNames.(iistr){1});
+        else
+            temp=strcmp(ParamPathNames,AgeWeightsParamNames{1});
+        end
         if any(temp)
             transpathoptions.ageweightstrivial=0; % AgeWeights vary over the transition
             [~,kk]=max(temp); % Get index for the AgeWeightsParamNames{1} in ParamPathNames
@@ -837,7 +855,11 @@ end
 transpathoptions=setupGEnewprice3_shooting(transpathoptions,GeneralEqmEqns,PricePathNames,N_i,PricePathSizeVec);
 
 %% Check if using _tminus1 and/or _tplus1 variables, and update PTypeStructure
-[tplus1priceNames,tminus1priceNames,tminus1AggVarsNames,tminus1paramNames,tplus1pricePathkk,use_tplus1price,use_tminus1price,use_tminus1params,use_tminus1AggVars]=inputsFindtplus1tminus1(FnsToEvaluate,GeneralEqmEqns,PricePathNames,ParamPathNames,Names_i,transpathoptions);
+[tplus1priceNames,tminus1priceNames,tminus1AggVarsNames,tminus1paramNames,tplus1pricePathkk,use_tplus1price,use_tminus1price,use_tminus1params,use_tminus1AggVars,~,~,tplus1paramNamesGE]=inputsFindtplus1tminus1(FnsToEvaluate,GeneralEqmEqns,PricePathNames,ParamPathNames,Names_i,transpathoptions);
+% _tplus1 of a ParamPath parameter in FnsToEvaluate, GeneralEqmEqns or intermediateEqns is not yet implemented for MixHorz
+if ~isempty(tplus1paramNamesGE)
+    error('FnsToEvaluate or GeneralEqmEqns use %s_tplus1, but _tplus1 of a ParamPath parameter is not yet implemented for MixHorz transition paths',tplus1paramNamesGE{1})
+end
 % _tminus1 of an aggregate variable is only implemented for the FHorz transition path with permanent types
 if use_tminus1AggVars==1
     error('_tminus1 of an aggregate variable (%s) is not yet implemented for MixHorz transition paths with permanent types (email me if you want this)',tminus1AggVarsNames{1})
@@ -889,7 +911,7 @@ if ~isempty(transpathoptions.stockvars)
         end
     end
     if isempty(tminus1priceNames)
-        use_tminus1params=0;
+        use_tminus1price=0; % (was use_tminus1params=0, which switched off a lagged ParamPath parameter instead)
     end
 else
     use_stockvars=0;

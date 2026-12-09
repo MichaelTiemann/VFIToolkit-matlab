@@ -211,6 +211,17 @@ end
 %% Implement new way of handling ReturnFn inputs
 ReturnFnParamNames=ReturnFnParamNamesFn(ReturnFn,n_d,n_a,n_z,0,vfoptions,Parameters);
 
+%% _tminus1 and _tplus1 of prices and ParamPath parameters
+% The ReturnFn can use _tminus1 (not _tplus1), and the discount factor _tplus1 and _tminus1. Found by the same
+% parser the transition path uses; it errors on a ReturnFn _tplus1 and on a missing transpathoptions.initialvalues.
+% It is handed only the initialvalues, as there are no FnsToEvaluate or GeneralEqmEqns here (a transpathoptions
+% reused from TransitionPath_InfHorz can carry intermediateEqns, which are not relevant to the value fn).
+transpathoptions_lags=struct();
+if isfield(transpathoptions,'initialvalues')
+    transpathoptions_lags.initialvalues=transpathoptions.initialvalues;
+end
+[tplus1priceNames,tminus1priceNames,~,tminus1paramNames,~,~,~,~,~,tplus1paramNames]=inputsFindtplus1tminus1(struct(),struct(),PricePathNames,ParamPathNames,{},transpathoptions_lags,ReturnFnParamNames,DiscountFactorParamNames);
+
 %%
 if size(d_grid,2)==1
     d_gridvals=CreateGridvals(n_d,gpuArray(d_grid),1);
@@ -349,9 +360,30 @@ if N_semiz>0
 
         for kk=1:length(PricePathNames)
             Parameters.(PricePathNames{kk})=PricePath(T-ttr,kk);
+            % _tminus1 and _tplus1, only of the names the parser found (ReturnFn: _tminus1; discount factor: _tplus1 and _tminus1)
+            if any(strcmp(PricePathNames{kk},tminus1priceNames))
+                if T-ttr>1
+                    Parameters.([PricePathNames{kk},'_tminus1'])=PricePath(T-ttr-1,kk);
+                else
+                    Parameters.([PricePathNames{kk},'_tminus1'])=transpathoptions.initialvalues.(PricePathNames{kk});
+                end
+            end
+            if any(strcmp(PricePathNames{kk},tplus1priceNames))
+                Parameters.([PricePathNames{kk},'_tplus1'])=PricePath(T-ttr+1,kk);
+            end
         end
         for kk=1:length(ParamPathNames)
             Parameters.(ParamPathNames{kk})=ParamPath(T-ttr,kk);
+            if any(strcmp(ParamPathNames{kk},tminus1paramNames))
+                if T-ttr>1
+                    Parameters.([ParamPathNames{kk},'_tminus1'])=ParamPath(T-ttr-1,kk);
+                else
+                    Parameters.([ParamPathNames{kk},'_tminus1'])=transpathoptions.initialvalues.(ParamPathNames{kk});
+                end
+            end
+            if any(strcmp(ParamPathNames{kk},tplus1paramNames))
+                Parameters.([ParamPathNames{kk},'_tplus1'])=ParamPath(T-ttr+1,kk);
+            end
         end
 
         if N_z>0 && transpathoptions.zpathtrivial==0
@@ -392,9 +424,30 @@ elseif vfoptions.experienceasset==0
 
         for kk=1:length(PricePathNames)
             Parameters.(PricePathNames{kk})=PricePath(T-ttr,kk);
+            % _tminus1 and _tplus1, only of the names the parser found (ReturnFn: _tminus1; discount factor: _tplus1 and _tminus1)
+            if any(strcmp(PricePathNames{kk},tminus1priceNames))
+                if T-ttr>1
+                    Parameters.([PricePathNames{kk},'_tminus1'])=PricePath(T-ttr-1,kk);
+                else
+                    Parameters.([PricePathNames{kk},'_tminus1'])=transpathoptions.initialvalues.(PricePathNames{kk});
+                end
+            end
+            if any(strcmp(PricePathNames{kk},tplus1priceNames))
+                Parameters.([PricePathNames{kk},'_tplus1'])=PricePath(T-ttr+1,kk);
+            end
         end
         for kk=1:length(ParamPathNames)
             Parameters.(ParamPathNames{kk})=ParamPath(T-ttr,kk);
+            if any(strcmp(ParamPathNames{kk},tminus1paramNames))
+                if T-ttr>1
+                    Parameters.([ParamPathNames{kk},'_tminus1'])=ParamPath(T-ttr-1,kk);
+                else
+                    Parameters.([ParamPathNames{kk},'_tminus1'])=transpathoptions.initialvalues.(ParamPathNames{kk});
+                end
+            end
+            if any(strcmp(ParamPathNames{kk},tplus1paramNames))
+                Parameters.([ParamPathNames{kk},'_tplus1'])=ParamPath(T-ttr+1,kk);
+            end
         end
 
         if N_z>0 && transpathoptions.zpathtrivial==0
@@ -489,9 +542,30 @@ else
 
         for kk=1:length(PricePathNames)
             Parameters.(PricePathNames{kk})=PricePath(T-ttr,kk);
+            % _tminus1 and _tplus1, only of the names the parser found (ReturnFn: _tminus1; discount factor: _tplus1 and _tminus1)
+            if any(strcmp(PricePathNames{kk},tminus1priceNames))
+                if T-ttr>1
+                    Parameters.([PricePathNames{kk},'_tminus1'])=PricePath(T-ttr-1,kk);
+                else
+                    Parameters.([PricePathNames{kk},'_tminus1'])=transpathoptions.initialvalues.(PricePathNames{kk});
+                end
+            end
+            if any(strcmp(PricePathNames{kk},tplus1priceNames))
+                Parameters.([PricePathNames{kk},'_tplus1'])=PricePath(T-ttr+1,kk);
+            end
         end
         for kk=1:length(ParamPathNames)
             Parameters.(ParamPathNames{kk})=ParamPath(T-ttr,kk);
+            if any(strcmp(ParamPathNames{kk},tminus1paramNames))
+                if T-ttr>1
+                    Parameters.([ParamPathNames{kk},'_tminus1'])=ParamPath(T-ttr-1,kk);
+                else
+                    Parameters.([ParamPathNames{kk},'_tminus1'])=transpathoptions.initialvalues.(ParamPathNames{kk});
+                end
+            end
+            if any(strcmp(ParamPathNames{kk},tplus1paramNames))
+                Parameters.([ParamPathNames{kk},'_tplus1'])=ParamPath(T-ttr+1,kk);
+            end
         end
 
         if transpathoptions.zpathtrivial==0

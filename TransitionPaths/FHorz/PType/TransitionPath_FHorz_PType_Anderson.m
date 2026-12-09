@@ -12,7 +12,8 @@ function [PricePathOld,GEcondnPath]=TransitionPath_FHorz_PType_Anderson(PricePat
 % depends on ptype has N_i columns. Period T is included even though it never moves:
 % updatePricePathNew_TPath_T copies the terminal row through unchanged, so those coordinates are a
 % fixed point of G() and contribute nothing to the Anderson history.
-% A general eqm condition that depends on ptype (transpathoptions.GEptype) is N_i conditions, so
+% A general eqm condition that depends on ptype (transpathoptions.GEptype) is N_i conditions, one that depends on age
+% (transpathoptions.GE_by_age) is N_j, and one that depends on both N_i*N_j, so
 % there are nGeneralEqmEqns_acrossptypes of them, and setupGEnewprice3_shooting has already expanded
 % howtoupdate to match.
 %
@@ -66,8 +67,11 @@ for pp=1:length(PricePathNames)
     end
 end
 %% Names for the graph of the general eqm conditions: a condition that depends on ptype (transpathoptions.GEptype)
-% has N_i columns in GEcondnPath, one per ptype, titled <eqn>_<ptype name> (as the per-ptype aggregates are named in Parameters)
+% has N_i (blocks of) columns in GEcondnPath, one per ptype, titled <eqn>_<ptype name> (as the per-ptype aggregates are
+% named in Parameters). One that depends on age (transpathoptions.GE_by_age) has N_j columns (in each block), all drawn
+% in one subplot: createTPathFeedbackPlots reads that from GE_by_age, so it is given one entry per name (transpathoptions_plot)
 GEeqnNames_plot={};
+GE_by_age_plot=repelem(transpathoptions.GE_by_age,1+(PTypeStructure.N_i-1)*transpathoptions.GEptype); % one entry per name in GEeqnNames_plot
 for gg=1:length(GEeqnNames)
     if transpathoptions.GEptype(gg)==0
         GEeqnNames_plot{end+1}=GEeqnNames{gg};
@@ -77,6 +81,8 @@ for gg=1:length(GEeqnNames)
         end
     end
 end
+transpathoptions_plot=transpathoptions;
+transpathoptions_plot.GE_by_age=GE_by_age_plot;
 
 %% Solve
 [p,GEcondns,output]=AndersonAcceleration(GEcondnsFn,ShootingMapFn,DistanceFn,reshape(PricePathOld,[],1),transpathoptions.toleranceGEcondns,andersonoptions);
@@ -107,7 +113,7 @@ if transpathoptions.graphpricepath==1 || transpathoptions.graphaggvarspath==1 ||
     if transpathoptions.graphaggvarspath==1
         [~,AggVarsPooledPath]=TransitionPath_FHorz_PType_singlepathiter(PricePathOld, PricePathNames, PricePathSizeVec, PricePathSizeVec_ii, ParamPath, ParamPathNames, ParamPathSizeVec, T, FnNames, GeneralEqmEqnsCell, GeneralEqmEqnParamNames, use_tminus1price, use_tminus1params, use_tplus1price, use_tminus1AggVars, tminus1priceNames, tminus1paramNames, tplus1priceNames, tplus1pricePathkk, tminus1AggVarsNames, transpathoptions, PTypeStructure);
     end
-    createTPathFeedbackPlots(PricePathNames_plot,FnNames,GEeqnNames_plot,PricePathOld,AggVarsPooledPath,GEcondnPath,transpathoptions,PricePathSizeVec);
+    createTPathFeedbackPlots(PricePathNames_plot,FnNames,GEeqnNames_plot,PricePathOld,AggVarsPooledPath,GEcondnPath,transpathoptions_plot,PricePathSizeVec);
 end
 
 end

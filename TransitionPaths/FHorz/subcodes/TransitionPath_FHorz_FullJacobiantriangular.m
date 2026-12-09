@@ -38,6 +38,11 @@ end
 % with exactly the single-step commands and the same period-by-period Parameters that Step1 uses.
 % Policy is not kept: the baseline PolicyIndexesPath was already produced by the caller's own path
 % solve at exactly these prices.
+% _tplus1 of a ParamPath parameter (discount factor only) travels in transpathoptions; defaulted above its read
+if ~isfield(transpathoptions,'tplus1paramNames')
+    transpathoptions.tplus1paramNames={};
+end
+tplus1paramNames=transpathoptions.tplus1paramNames;
 Parametersbase=Parameters;
 z_gridvals_J_tt=z_gridvals_J;
 pi_z_J_tt=pi_z_J;
@@ -52,9 +57,30 @@ V=V_final;
 for ttr=1:T-1 % so tt=T-ttr
     for kk=1:length(PricePathNames)
         Parametersbase.(PricePathNames{kk})=PricePathOld(T-ttr,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+        % _tminus1 and _tplus1, only of the names the parser found (ReturnFn: _tminus1; discount factor: _tplus1 and _tminus1)
+        if any(strcmp(PricePathNames{kk},tminus1priceNames))
+            if T-ttr>1
+                Parametersbase.([PricePathNames{kk},'_tminus1'])=PricePathOld(T-ttr-1,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+            else
+                Parametersbase.([PricePathNames{kk},'_tminus1'])=transpathoptions.initialvalues.(PricePathNames{kk});
+            end
+        end
+        if any(strcmp(PricePathNames{kk},tplus1priceNames))
+            Parametersbase.([PricePathNames{kk},'_tplus1'])=PricePathOld(T-ttr+1,PricePathSizeVec(1,kk):PricePathSizeVec(2,kk));
+        end
     end
     for kk=1:length(ParamPathNames)
         Parametersbase.(ParamPathNames{kk})=ParamPath(T-ttr,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+        if any(strcmp(ParamPathNames{kk},tminus1paramNames))
+            if T-ttr>1
+                Parametersbase.([ParamPathNames{kk},'_tminus1'])=ParamPath(T-ttr-1,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+            else
+                Parametersbase.([ParamPathNames{kk},'_tminus1'])=transpathoptions.initialvalues.(ParamPathNames{kk});
+            end
+        end
+        if any(strcmp(ParamPathNames{kk},tplus1paramNames))
+            Parametersbase.([ParamPathNames{kk},'_tplus1'])=ParamPath(T-ttr+1,ParamPathSizeVec(1,kk):ParamPathSizeVec(2,kk));
+        end
     end
     if transpathoptions.zpathtrivial==0
         z_gridvals_J_tt=transpathoptions.z_gridvals_J_T(:,:,:,T-ttr);
@@ -86,13 +112,21 @@ for ip=1:nPrices
         pk(k)=pk(k)+epsk;
         PricePathk=PricePathOld;
         PricePathk(1:T-1,:)=reshape(pk,T-1,nPrices);
-        PolicyIndexesPathk=PolicyIndexesPath; % the baseline, kept at every period after tt
-        if transpathoptions.fastOLG==0
-            V_ttplus1=VPath(:,:,:,tt+1);
+        PolicyIndexesPathk=PolicyIndexesPath; % the baseline, kept at every period after the restart
+        % When a price is used as _tminus1, the period tt+1 value fn also reads the price of period tt, so the
+        % backward pass has to restart one period later, from tt+2 (period T is V_final, which nothing on the path changes).
+        % Restarting later than needed is still exact, so a _tminus1 used only in the GeneralEqmEqns just costs one more period.
+        if isempty(tminus1priceNames)
+            ttrestart=tt+1;
         else
-            V_ttplus1=VPath(:,:,tt+1);
+            ttrestart=min(tt+2,T);
         end
-        [~,PolicyIndexesPathk]=TransitionPath_FHorz_substeps_Step1_ValueFnIter(tt+1,PolicyIndexesPathk,[],V_ttplus1,Parameters,PricePathk,ParamPath,PricePathSizeVec,ParamPathSizeVec,PricePathNames,ParamPathNames,n_d,n_a,n_z,n_e,N_j,N_z,N_e,d_gridvals, a_grid, z_gridvals_J,e_gridvals_J,pi_z_J,pi_e_J,ReturnFn,DiscountFactorParamNames, ReturnFnParamNames, transpathoptions,vfoptions);
+        if transpathoptions.fastOLG==0
+            V_restart=VPath(:,:,:,ttrestart);
+        else
+            V_restart=VPath(:,:,ttrestart);
+        end
+        [~,PolicyIndexesPathk]=TransitionPath_FHorz_substeps_Step1_ValueFnIter(ttrestart,PolicyIndexesPathk,[],V_restart,Parameters,PricePathk,ParamPath,PricePathSizeVec,ParamPathSizeVec,PricePathNames,ParamPathNames,n_d,n_a,n_z,n_e,N_j,N_z,N_e,d_gridvals, a_grid, z_gridvals_J,e_gridvals_J,pi_z_J,pi_e_J,ReturnFn,DiscountFactorParamNames, ReturnFnParamNames, transpathoptions,vfoptions,tminus1priceNames,tminus1paramNames,tplus1priceNames,tplus1paramNames);
         GEcondnPathk=TransitionPath_FHorz_singlepathiter(PricePathk, PricePathNames, PricePathSizeVec, ParamPath, ParamPathNames, ParamPathSizeVec, T, V_final, AgentDist_initial, jequalOneDist, n_d,n_a,n_z,n_e,N_j, N_d,N_a,N_semiz,N_z,N_e, l_d,l_aprime,l_a,l_semiz,l_z,l_e, d_gridvals, aprime_gridvals,a_gridvals,a_grid,semiz_gridvals_J,z_gridvals_J,e_gridvals_J,semizze_gridvals_J_fastOLG, pi_semiz_J, pi_z_J,pi_e_J,pi_e_J_vf,pi_semiz_J_sim,pi_z_J_sim,pi_e_J_sim, ReturnFn, FnsToEvaluateCell, AggVarNames, FnsToEvaluateParamNames, GeneralEqmEqnsCell, GeneralEqmEqnParamNames, Parameters, DiscountFactorParamNames, AgeWeights_T, ReturnFnParamNames, use_tminus1price, use_tminus1params, use_tplus1price, use_tminus1AggVars, use_stockvars, tminus1priceNames, tminus1paramNames, tplus1priceNames, tplus1pricePathkk, tminus1AggVarsNames, stockvarsNames, stockvarInPricePathNames, vfoptions, simoptions, transpathoptionsskip, itercounter, PolicyIndexesPathk, [], N_probs, II1, II2, exceptlastj, exceptfirstj, justfirstj);
         J(:,k)=(reshape(GEcondnPathk,[],1)-f)/epsk;
     end

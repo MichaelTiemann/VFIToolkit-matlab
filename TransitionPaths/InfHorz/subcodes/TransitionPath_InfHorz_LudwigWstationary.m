@@ -45,7 +45,12 @@ end
 % a steady state, but HeteroAgentStationaryEqm_InfHorz has no notion of them and would go looking for
 % parameters that do not exist. So when the path uses any of them, the user gives a copy of the
 % general eqm eqns written with same-period names only.
-if use_tminus1price==1 || use_tplus1price==1 || use_tminus1params==1 || use_tminus1AggVars==1
+% transpathoptions.tplus1paramNamesGE (internal, set by the transition path command): the ParamPath parameters whose _tplus1
+% the GeneralEqmEqns use; they too have no meaning in a stationary general eqm
+if ~isfield(transpathoptions,'tplus1paramNamesGE')
+    transpathoptions.tplus1paramNamesGE={};
+end
+if use_tminus1price==1 || use_tplus1price==1 || use_tminus1params==1 || use_tminus1AggVars==1 || ~isempty(transpathoptions.tplus1paramNamesGE)
     if ~isfield(transpathoptions,'GEnewprice1') || ~isfield(transpathoptions.GEnewprice1,'LudwigGeneralEqmEqns')
         error('transpathoptions.GEnewprice1.Jacobianmethod=''LudwigStationary'': your GeneralEqmEqns use the previous or next period (t-1 or t+1 prices, parameters or aggregate variables), which have no meaning in the stationary general eqm that W is built from. Set transpathoptions.GEnewprice1.LudwigGeneralEqmEqns to a copy of your GeneralEqmEqns written with same-period names only (in a steady state they are the same thing), with the same eqn names in the same order')
     end

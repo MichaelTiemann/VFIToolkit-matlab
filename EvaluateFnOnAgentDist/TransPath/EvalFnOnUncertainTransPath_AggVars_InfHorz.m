@@ -7,8 +7,8 @@ function [AggVarsTree,AggVarsGivenChildTree]=EvalFnOnUncertainTransPath_AggVars_
 % AggVarsTree.(name).Mean is 1-by-nNodes. The aggregate of history h in period t is
 % AggVarsTree.(name).Mean(Tree.histories(h,t)), where Tree=UncertainTransPathTree(T,T1,T2,pi_S,S_initial).
 %
-% _tminus1 and _tplus1 inputs (as EvalFnOnTransPath_AggVars_InfHorz: _tplus1 of prices, _tminus1 of prices, parameters
-% and aggregates, with transpathoptions.initialvalues for period 1):
+% _tminus1 and _tplus1 inputs (as EvalFnOnTransPath_AggVars_InfHorz: _tplus1 of prices and ParamPath parameters, _tminus1 of
+% prices, parameters and aggregates, with transpathoptions.initialvalues for period 1):
 %   _tminus1 is the value at the parent node.
 %   _tplus1 at a node with one child is the child's price, and at a period T node the node's own (the final eqm). At a
 %     branching node it is evaluated once for each child c, with c's price; AggVarsGivenChildTree.(name)(c) is the

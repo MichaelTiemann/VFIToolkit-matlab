@@ -1339,11 +1339,39 @@ end
 
 
 %% If using a shooting algorithm, set that up
-transpathoptions=setupGEnewprice3_shooting(transpathoptions,GeneralEqmEqns,PricePathNames,N_j,PricePathSizeVec); % N_j goes in the N_i input, it is only used by GE_by_age
+transpathoptions=setupGEnewprice3_shooting(transpathoptions,GeneralEqmEqns,PricePathNames,1,PricePathSizeVec,N_j); % N_i=1 (no permanent types), N_j is only used by GE_by_age
 
 
 %% Check if using _tminus1 and/or _tplus1 variables.
-[tplus1priceNames,tminus1priceNames,tminus1AggVarsNames,tminus1paramNames,tplus1pricePathkk,use_tplus1price,use_tminus1price,use_tminus1params,use_tminus1AggVars]=inputsFindtplus1tminus1(FnsToEvaluate,GeneralEqmEqns,PricePathNames,ParamPathNames,{},transpathoptions);
+% The ReturnFn can use _tminus1 (not _tplus1), and the discount factor _tplus1 and _tminus1, of prices and ParamPath parameters
+[tplus1priceNames,tminus1priceNames,tminus1AggVarsNames,tminus1paramNames,tplus1pricePathkk,use_tplus1price,use_tminus1price,use_tminus1params,use_tminus1AggVars,tplus1paramNames,~,tplus1paramNamesGE]=inputsFindtplus1tminus1(FnsToEvaluate,GeneralEqmEqns,PricePathNames,ParamPathNames,{},transpathoptions,ReturnFnParamNames,DiscountFactorParamNames);
+% The discount factor's _tplus1 of a ParamPath parameter is set by the value fn step (Step1); it travels in
+% transpathoptions so that the solvers between here and there do not change.
+transpathoptions.tplus1paramNames=tplus1paramNames;
+% _tplus1 of a ParamPath parameter in FnsToEvaluate, GeneralEqmEqns or intermediateEqns (set in the forward iteration, by
+% TransitionPath_FHorz_singlepathiter, which reads it from transpathoptions so the solvers in between do not change)
+transpathoptions.tplus1paramNamesGE=tplus1paramNamesGE;
+% Whether the ReturnFn or discount factor use any _tminus1 or _tplus1 (the parser has checked each is of a price or ParamPath parameter)
+VFnUsesLags=0;
+VFnLagNames=[ReturnFnParamNames(:);DiscountFactorParamNames(:)];
+for pp=1:length(VFnLagNames)
+    if (length(VFnLagNames{pp})>8 && strcmp(VFnLagNames{pp}(end-7:end),'_tminus1')) || (length(VFnLagNames{pp})>7 && strcmp(VFnLagNames{pp}(end-6:end),'_tplus1'))
+        VFnUsesLags=1;
+    end
+end
+if VFnUsesLags==1
+    % The experience asset and quasi-hyperbolic branches of the value fn step keep their own copies of the backward loops, which do not yet set the _tminus1/_tplus1
+    if vfoptions.experienceasset>=1 || vfoptions.experienceassetz>=1
+        error('The ReturnFn or discount factor uses _tminus1 or _tplus1, which is not yet implemented on a transition path with an experience asset')
+    end
+    if strcmp(vfoptions.exoticpreferences,'QuasiHyperbolic')
+        error('The ReturnFn or discount factor uses _tminus1 or _tplus1, which is not yet implemented on a transition path with quasi-hyperbolic discounting')
+    end
+    % Ludwig's W is built from stationary general eqm solves, which would read the _tminus1/_tplus1 as fixed parameters rather than moving them with the price
+    if transpathoptions.GEnewprice==1 && strcmp(transpathoptions.GEnewprice1.Jacobianmethod,'LudwigStationary')
+        error('transpathoptions.GEnewprice1.Jacobianmethod=''LudwigStationary'' cannot be used when the ReturnFn or discount factor uses _tminus1 or _tplus1; use ''LudwigPath'' or ''FullJacobian'' instead')
+    end
+end
 
 % Following lines remove transpathoptions.stockvars from tminus1priceNames, and update use_tminus1price if necessary
 if ~isempty(transpathoptions.stockvars)
@@ -1368,6 +1396,14 @@ if ~isempty(transpathoptions.stockvars)
         end
     end
 
+    % A stockvar _tminus1 comes from the updated price path (PricePathNew) during the forward iteration, which
+    % the value fn step (solved backwards, before it) does not have. So the ReturnFn and discount factor cannot use one.
+    for pp=1:length(stockvarsNames)
+        if any(strcmp([stockvarsNames{pp},'_tminus1'],ReturnFnParamNames)) || any(strcmp([stockvarsNames{pp},'_tminus1'],DiscountFactorParamNames))
+            error('%s is a transpathoptions.stockvars, so %s_tminus1 cannot be used in the ReturnFn or discount factor (only in FnsToEvaluate and GeneralEqmEqns)',stockvarsNames{pp},stockvarsNames{pp})
+        end
+    end
+
     % remove from stockvars from tminus1priceNames [stockvars have _tminus1 in name, but they 'cumulate' so have to be treated separately]
     for pp=1:length(stockvarsNames)
         if ~any(strcmp(stockvarsNames{pp},tminus1priceNames))
@@ -1377,7 +1413,7 @@ if ~isempty(transpathoptions.stockvars)
         end
     end
     if isempty(tminus1priceNames)
-        use_tminus1params=0;
+        use_tminus1price=0; % (was use_tminus1params=0, which switched off a lagged ParamPath parameter instead)
     end
 else
     use_stockvars=0;

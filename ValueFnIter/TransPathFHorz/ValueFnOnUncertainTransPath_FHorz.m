@@ -17,7 +17,12 @@ function [VPathTree,PolicyPathTree,aprimeReferenceTree,lsdiag]=ValueFnOnUncertai
 %
 % DISCOUNT FACTORS READ AT THE CHILD, as in ValueFnOnUncertainTransPath_InfHorz: 'name' in DiscountFactorParamNames is
 % read at the node (it can depend on age, e.g. survival probabilities), 'name_tplus1' at the next node (a stochastic
-% discount factor, a scalar price or parameter): at a branching node it goes inside the expectation.
+% discount factor, a scalar price or parameter): at a branching node it goes inside the expectation. 'name_Etplus1' is
+% known at the node: the expectation of name over the children (a scalar price or parameter), which multiplies the
+% expectation of the next period value fn (at a node with one child it is the child's value, at a period T node its own).
+%
+% _tminus1 IN THE ReturnFn OR DISCOUNT FACTOR, of a price or ParamPath parameter: the value at the parent node, and
+% transpathoptions.initialvalues at the period 1 node (an age-dependent one is 1-by-N_j). A _tplus1 in the ReturnFn is refused.
 %
 % LOCAL SEARCH, as in ValueFnOnTransPath_Case1_FHorz: vfoptions.localsearch=1 is ignored here with a warning (a single
 % backward pass has no verification sweep to certify a restricted answer against), and localsearch=2 forces it, each
@@ -30,7 +35,7 @@ function [VPathTree,PolicyPathTree,aprimeReferenceTree,lsdiag]=ValueFnOnUncertai
 %
 % SEMI-EXOGENOUS STATES (vfoptions.n_semiz, semiz_grid, SemiExoStateFn), as in ValueFnOnTransPath_Case1_FHorz: V_final
 % and Policy_final are then [n_a,n_semiz,n_z,N_j], and the parameters of SemiExoStateFn can be on the ParamPath (so
-% can depend on S). Not with local search.
+% can depend on S). With local search the reference is conditional on (d1,d2), as in TransitionPath_Case1_FHorz.
 %
 % Not implemented (refused): experience assets, vfoptions.exoticpreferences, and z or e grids that vary over the path
 % (age-dependent ones are fine).
@@ -65,12 +70,8 @@ if vfoptions.localsearch==2 && isfield(vfoptions,'aprimeReferenceTree') && ~isem
     userefTree=1;
 end
 % Not implemented on the tree, refused by name rather than ignored
-% A semi-exogenous state is fine (the segments are deterministic paths, and at a branching node the expectation over
-% the children is of V, which is linear), except with local search, which the internal per-period reference of
-% ValueFnOnTransPath_Case1_FHorz does not cover
-if isfield(vfoptions,'n_semiz') && prod(vfoptions.n_semiz)>0 && vfoptions.localsearch==2
-    error('ValueFnOnUncertainTransPath_FHorz: vfoptions.localsearch is not implemented with a semi-exogenous state for uncertain transition paths')
-end
+% (A semi-exogenous state is fine, with or without local search: the segments are deterministic paths, and at a
+% branching node the expectation over the children is of V, which is linear)
 if (isfield(vfoptions,'experienceasset') && vfoptions.experienceasset>=1) || (isfield(vfoptions,'experienceassetz') && vfoptions.experienceassetz>=1)
     error('ValueFnOnUncertainTransPath_FHorz: experience assets are not yet implemented for uncertain transition paths')
 end
@@ -108,17 +109,63 @@ PricePathNames=fieldnames(PricePathNodes);
 ParamPathNames=fieldnames(ParamPathNodes);
 nNodes=Tree.nNodes;
 
-%% Discount factors read at the child (name_tplus1), and their product at each node
+%% _tminus1 of a price or ParamPath parameter in the ReturnFn or discount factor: the value at the parent node
+% Each segment is solved by ValueFnOnTransPath_Case1_FHorz, which takes the _tminus1 within the segment from the period
+% before, and in the first period of the segment from transpathoptions.initialvalues. So each segment is given, as its
+% initialvalues, the values at its parent node (the segment of the period 1 node keeps the user's initialvalues); an
+% age-dependent parameter (k-by-nNodes) as the 1-by-k row. Only the names that are used with _tminus1 are set.
+ReturnFnInputNames=getAnonymousFnInputNames(ReturnFn);
 if ischar(DiscountFactorParamNames)
     DiscountFactorParamNames={DiscountFactorParamNames};
 end
+tempnames=[ReturnFnInputNames(:);DiscountFactorParamNames(:)];
+VFtminus1Names={}; % the prices and ParamPath parameters used with _tminus1 in the ReturnFn or discount factor
+for nn=1:length(tempnames)
+    if length(tempnames{nn})>8 && strcmp(tempnames{nn}(end-7:end),'_tminus1') && any(strcmp(tempnames{nn}(1:end-8),[PricePathNames;ParamPathNames]))
+        VFtminus1Names=[VFtminus1Names,{tempnames{nn}(1:end-8)}];
+    end
+end
+VFtminus1Names=unique(VFtminus1Names);
+
+%% Discount factors read at the child (name_tplus1), their product at each node; and their expectation at the node (name_Etplus1)
+% name_tplus1 takes a different value at each child, and goes inside the expectation over the children.
+% name_Etplus1 is known at the node: the expectation over the children of name, sum_c nodecondprob(c)*name_c (at a node
+% with one child it is the child's value, and at a period T node the node's own). It multiplies the expectation.
 DFchildNames={}; % the name of each discount factor read at the child, without the _tplus1
-DFnodeNames={}; % the discount factors read at the node
+DFnodeNames={}; % the discount factors read at the node (including the name_Etplus1, which within a segment are ParamPath entries of their own)
+DFENames={}; % the name of each discount factor that is the expectation at the node, without the _Etplus1
 for DFparam_c=1:length(DiscountFactorParamNames)
-    if endsWith(DiscountFactorParamNames{DFparam_c},'_tplus1')
+    if length(DiscountFactorParamNames{DFparam_c})>8 && strcmp(DiscountFactorParamNames{DFparam_c}(end-7:end),'_Etplus1')
+        DFENames=[DFENames,{DiscountFactorParamNames{DFparam_c}(1:end-8)}];
+        DFnodeNames=[DFnodeNames,DiscountFactorParamNames(DFparam_c)];
+    elseif endsWith(DiscountFactorParamNames{DFparam_c},'_tplus1')
         DFchildNames=[DFchildNames,{DiscountFactorParamNames{DFparam_c}(1:end-7)}];
     else
         DFnodeNames=[DFnodeNames,DiscountFactorParamNames(DFparam_c)];
+    end
+end
+DFEvals=struct(); % DFEvals.(name), 1-by-nNodes: the expectation at each node of name in the next period
+for DFparam_c=1:length(DFENames)
+    nm=DFENames{DFparam_c};
+    if any(strcmp([nm,'_Etplus1'],[PricePathNames;ParamPathNames]))
+        error('ValueFnOnUncertainTransPath_FHorz: %s_Etplus1 is in DiscountFactorParamNames and is also the name of a price or ParamPath parameter; rename the parameter',nm)
+    end
+    if any(strcmp(nm,PricePathNames))
+        tempvals=PricePathNodes.(nm);
+    elseif any(strcmp(nm,ParamPathNames))
+        tempvals=ParamPathNodes.(nm);
+    else
+        error('ValueFnOnUncertainTransPath_FHorz: DiscountFactorParamNames contains %s_Etplus1, but %s is not in PricePath or ParamPath (its expectation over the children needs a value at each node)',nm,nm)
+    end
+    if size(tempvals,1)>1
+        error('ValueFnOnUncertainTransPath_FHorz: DiscountFactorParamNames contains %s_Etplus1, but %s is not a scalar',nm,nm)
+    end
+    DFEvals.(nm)=tempvals; % a period T node: its own value
+    for kk=1:nNodes
+        if Tree.nodenchild(kk)>0
+            children=Tree.nodefirstchild(kk):(Tree.nodefirstchild(kk)+Tree.nodenchild(kk)-1);
+            DFEvals.(nm)(kk)=sum(reshape(Tree.nodecondprob(children),1,[]).*tempvals(children));
+        end
     end
 end
 DFchildvals=ones(1,nNodes); % at each node, the product of the discount factors read at the child, at their values at that node
@@ -214,6 +261,22 @@ for ss=Tree.nSeg:-1:1
         ParamPath_seg.DFtplus1_UncertainTPath=ones(1,Tseg);
         ParamPath_seg.DFtplus1_UncertainTPath(1:L-1)=DFchildvals(segnodes(2:L));
     end
+    % name_Etplus1: the expectation at each node of the segment (the extra period of a segment that ends at a branching
+    % node repeats the last node, and is never used)
+    for DFparam_c=1:length(DFENames)
+        ParamPath_seg.([DFENames{DFparam_c},'_Etplus1'])=DFEvals.(DFENames{DFparam_c})(segnodes_ext);
+    end
+    % _tminus1 in the first period of the segment: the value at its parent node
+    transpathoptions_seg=transpathoptions;
+    if Tree.segparent(ss)>0 && ~isempty(VFtminus1Names)
+        for pp=1:length(VFtminus1Names)
+            if any(strcmp(VFtminus1Names{pp},PricePathNames))
+                transpathoptions_seg.initialvalues.(VFtminus1Names{pp})=PricePathNodes.(VFtminus1Names{pp})(:,Tree.segparent(ss))';
+            else
+                transpathoptions_seg.initialvalues.(VFtminus1Names{pp})=ParamPathNodes.(VFtminus1Names{pp})(:,Tree.segparent(ss))';
+            end
+        end
+    end
 
     % The local search reference of the segment's periods 1,...,Tseg-1 (the period Tseg value fn is given): all its
     % nodes when it ends at a branching node, all but the period T node when it runs to T
@@ -226,15 +289,7 @@ for ss=Tree.nSeg:-1:1
         vfoptions_seg.aprimeReferencePath=vfoptions.aprimeReferenceTree(:,:,refnodes);
     end
 
-    if isfield(vfoptions,'n_semiz') && prod(vfoptions.n_semiz)>0
-        % The semi-exogenous branch of ValueFnOnTransPath_Case1_FHorz returns only V and Policy (there is no local
-        % search with a semi-exogenous state on the tree, so no reference)
-        [VPath_seg,PolicyPath_seg]=ValueFnOnTransPath_Case1_FHorz(PricePath_seg, ParamPath_seg, Tseg, gpuArray(V_final_seg), Policy_final_seg, Parameters, n_d, n_a, n_z, N_j, d_grid, a_grid, z_grid, pi_z, DiscountFactorParamNames, ReturnFn, transpathoptions, vfoptions_seg);
-        aprimeReferencePath_seg=[];
-        lsdiag_seg=[];
-    else
-        [VPath_seg,PolicyPath_seg,aprimeReferencePath_seg,lsdiag_seg]=ValueFnOnTransPath_Case1_FHorz(PricePath_seg, ParamPath_seg, Tseg, gpuArray(V_final_seg), Policy_final_seg, Parameters, n_d, n_a, n_z, N_j, d_grid, a_grid, z_grid, pi_z, DiscountFactorParamNames, ReturnFn, transpathoptions, vfoptions_seg);
-    end
+    [VPath_seg,PolicyPath_seg,aprimeReferencePath_seg,lsdiag_seg]=ValueFnOnTransPath_Case1_FHorz(PricePath_seg, ParamPath_seg, Tseg, gpuArray(V_final_seg), Policy_final_seg, Parameters, n_d, n_a, n_z, N_j, d_grid, a_grid, z_grid, pi_z, DiscountFactorParamNames, ReturnFn, transpathoptions_seg, vfoptions_seg);
 
     if ~isempty(aprimeReferencePath_seg)
         if isempty(aprimeReferenceTree)

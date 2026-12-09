@@ -22,8 +22,11 @@ for pp=1:length(PricePathNames)
     end
 end
 %% Names for the graph of the general eqm conditions: a condition that depends on ptype (transpathoptions.GEptype)
-% has N_i columns in GEcondnPath, one per ptype, titled <eqn>_<ptype name> (as the per-ptype aggregates are named in Parameters)
+% has N_i (blocks of) columns in GEcondnPath, one per ptype, titled <eqn>_<ptype name> (as the per-ptype aggregates are
+% named in Parameters). One that depends on age (transpathoptions.GE_by_age) has N_j columns (in each block), all drawn
+% in one subplot: createTPathFeedbackPlots reads that from GE_by_age, so it is given one entry per name (transpathoptions_plot)
 GEeqnNames_plot={};
+GE_by_age_plot=repelem(transpathoptions.GE_by_age,1+(PTypeStructure.N_i-1)*transpathoptions.GEptype); % one entry per name in GEeqnNames_plot
 for gg=1:length(GEeqnNames)
     if transpathoptions.GEptype(gg)==0
         GEeqnNames_plot{end+1}=GEeqnNames{gg};
@@ -33,6 +36,8 @@ for gg=1:length(GEeqnNames)
         end
     end
 end
+transpathoptions_plot=transpathoptions;
+transpathoptions_plot.GE_by_age=GE_by_age_plot;
 
 %%
 PricePathDist=Inf;
@@ -91,7 +96,7 @@ while itercounter<=transpathoptions.maxiter % convergence is tested further down
     end
 
     % Create plots of the transition path (before we update pricepath)
-    createTPathFeedbackPlots(PricePathNames_plot,FnNames,GEeqnNames_plot,PricePathOld,AggVarsPooledPath,GEcondnPath,transpathoptions,PricePathSizeVec);
+    createTPathFeedbackPlots(PricePathNames_plot,FnNames,GEeqnNames_plot,PricePathOld,AggVarsPooledPath,GEcondnPath,transpathoptions_plot,PricePathSizeVec);
 
     TransPathConvergence=max(PricePathDist/transpathoptions.toleranceGEprices,GEcondnPathDist/transpathoptions.toleranceGEcondns); % So when this gets to 1 we have convergence, we require convergence in both
     if transpathoptions.verbose==1
